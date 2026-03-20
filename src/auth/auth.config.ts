@@ -1,7 +1,11 @@
 import { Role } from "@prisma/client";
 import type { NextAuthConfig } from "next-auth";
 import { hasPermission } from "@/lib/permissions";
-import { User } from "next-auth";
+import { User, AuthError } from "next-auth";
+
+class AccessDeniedError extends AuthError {
+  static type = "AccessDenied";
+}
 
 export default {
   providers: [],
@@ -12,13 +16,10 @@ export default {
         token.role = user.role;
         token.emailVerified = user.emailVerified;
       }
-
-      // Handle session updates
       if (trigger === "update" && session) {
         token.name = session.name;
         token.email = session.email;
       }
-
       return token;
     },
     async session({ session, token }) {
@@ -30,19 +31,16 @@ export default {
       return session;
     },
     async signIn({ user }) {
-      // Use permissions system to check if user can login
       const canLogin = hasPermission(user as User, "AUTH", "CREATE");
-
       if (!canLogin) {
-        return false;
+        throw new AccessDeniedError();
       }
-
       return true;
     },
   },
   session: {
     strategy: "jwt",
-    maxAge: 24 * 60 * 60, // 1 day (24 hours)
+    maxAge: 24 * 60 * 60,
   },
   trustHost: true,
 } satisfies NextAuthConfig;

@@ -1,0 +1,82 @@
+@keyframes floatUp {
+  0% {
+    transform: translateY(0) translateX(0) scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translateY(-110px) translateX(10px) scale(0.6);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translateY(-220px) translateX(-7px) scale(0.1);
+    opacity: 0;
+  }
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.login-card-anim {
+  animation: riseIn 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ember-float {
+  animation: floatUp linear infinite;
+}
+
+.login-input:-webkit-autofill,
+.login-input:-webkit-autofill:hover,
+.login-input:-webkit-autofill:focus,
+.login-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 9999px #1a0e06 inset !important;
+  -webkit-text-fill-color: #fdf8cd !important;
+  caret-color: #fdf8cd;
+}
+
+.login-input:focus {
+  background: rgba(103, 80, 51, 0.12) !important;
+  border-color: rgba(103, 80, 51, 0.75) !important;
+  box-shadow: 0 0 16px rgba(103, 80, 51, 0.12) !important;
+  outline: none !important;
+}
+
+.login-input::placeholder {
+  color: rgba(253, 248, 205, 0.18) !important;
+}
+
+.sign-btn:hover:not(:disabled) {
+  filter: brightness(1.18) drop-shadow(0 0 12px rgba(103, 80, 51, 0.45));
+  transform: translateY(-1px);
+}
+
+.sign-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.shimmer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(253, 248, 205, 0.1),
+    transparent
+  );
+  transition: left 0.55s;
+}
+
+.sign-btn:hover .shimmer::before {
+  left: 150%;
+}

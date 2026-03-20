@@ -1,5 +1,5 @@
 import React from "react";
 
-export default function Layout({ children }: { children: React.ReactNode }) {
-  return <div className="bg-black">{children}</div>;
+export default function AuthLayout({ children }: { children: React.ReactNode }) {
+  return <div className="min-h-screen bg-background">{children}</div>;
 }

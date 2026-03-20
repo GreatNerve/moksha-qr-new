@@ -11,6 +11,16 @@ import type { Adapter } from "next-auth/adapters";
 import { RateLimitService } from "@/servies/ratelimit.service";
 import { getClientIP } from "@/lib/get-ip";
 import { COOL_DOWN_SECONDS } from "@/constant/config";
+import { AuthError } from "next-auth";
+import { decodeToken } from "@/lib/hashidUtils";
+
+class AccessDeniedError extends AuthError {
+  static type = "AccessDenied";
+}
+
+class RateLimitError extends AuthError {
+  static type = "Configuration";
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(prisma) as Adapter,
@@ -29,7 +39,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const email = credentials.email as string;
         const password = credentials.password as string;
-
         const ip = getClientIP(request);
 
         const ipAllowed = await RateLimitService.check({
@@ -39,9 +48,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           cooldownSeconds: COOL_DOWN_SECONDS,
         });
 
-        if (!ipAllowed) {
-          throw new Error("Configuration");
-        }
+        // if (!ipAllowed) {
+        //   throw new RateLimitError();
+        // }
 
         const emailAllowed = await RateLimitService.check({
           key: `login-attempt-email:${email}`,
@@ -50,83 +59,102 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           cooldownSeconds: 5,
         });
 
-        if (!emailAllowed) {
-          throw new Error("Configuration");
+        // if (!emailAllowed) {
+        //   throw new RateLimitError();
+        // }
+
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            hashedPassword: true,
+            role: true,
+            emailVerified: true,
+            image: true,
+          },
+        });
+
+        if (!user || !user.hashedPassword) {
+          return null;
         }
 
-        try {
-          const user = await prisma.user.findUnique({
-            where: { email },
-            select: {
-              id: true,
-              email: true,
-              name: true,
-              hashedPassword: true,
-              role: true,
-              emailVerified: true,
-              image: true,
-            },
-          });
-
-          if (!user || !user.hashedPassword) {
-            return null;
-          }
-
-          const canLogin = hasPermission(
-            {
-              id: user.id,
-              email: user.email,
-              name: user.name,
-              role: user.role as Role,
-              emailVerified: user.emailVerified,
-              image: user.image,
-            },
-            "AUTH",
-            "CREATE"
-          );
-
-          if (!canLogin) {
-            throw new Error("AccessDenied");
-          }
-
-          const isPasswordValid = await verifyPassword(
-            user.hashedPassword,
-            password
-          );
-
-          if (!isPasswordValid) {
-            return null;
-          }
-
-          return {
+        const canLogin = hasPermission(
+          {
             id: user.id,
             email: user.email,
             name: user.name,
-            role: user.role,
+            role: user.role as Role,
             emailVerified: user.emailVerified,
             image: user.image,
-          };
-        } catch (error) {
-          console.error("Authorization error:", error);
-          if (error instanceof Error) {
-            throw error;
-          }
+          },
+          "AUTH",
+          "CREATE"
+        );
+
+        if (!canLogin) {
+          throw new AccessDeniedError();
+        }
+
+        const isPasswordValid = await verifyPassword(
+          user.hashedPassword,
+          password
+        );
+
+        if (!isPasswordValid) {
           return null;
         }
+
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          emailVerified: user.emailVerified,
+          image: user.image,
+        };
+      },
+    }),
+    Credentials({
+      id: "credentials-qr",
+      name: "QR Login",
+      credentials: {
+        token: { label: "Token", type: "text" },
+      },
+      async authorize(credentials) {
+        const token = credentials?.token as string;
+        if (!token) return null;
+
+        const userId = decodeToken(token);
+        if (!userId) return null;
+
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            role: true,
+            emailVerified: true,
+            image: true,
+          },
+        });
+
+        if (!user || user.role !== "SCANNER") return null;
+
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          emailVerified: user.emailVerified,
+          image: user.image,
+        };
       },
     }),
   ],
   callbacks: {
-    async signIn({ user }) {
-      if (user?.role) {
-        const canLogin = hasPermission(user as User, "AUTH", "CREATE");
-        if (!canLogin) {
-          return false;
-        }
-      }
-      return true;
-    },
-
     async session({ session, token }) {
       if (session.user && token) {
         session.user.id = token.id as string;
@@ -135,14 +163,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
       return session;
     },
-
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id!;
         token.role = user.role;
         token.emailVerified = user.emailVerified;
       }
-
       return token;
     },
   },
@@ -152,8 +178,7 @@ export async function getCurrentUser() {
   try {
     const session = await auth();
     return session?.user || null;
-  } catch (error) {
-    console.error("Error getting current user:", error);
+  } catch {
     return null;
   }
 }
@@ -162,8 +187,7 @@ export async function getCurrentUserRole(): Promise<Role | null> {
   try {
     const session = await auth();
     return (session?.user?.role as Role) || null;
-  } catch (error) {
-    console.error("Error getting current user role:", error);
+  } catch {
     return null;
   }
 }
@@ -175,10 +199,8 @@ export async function checkCurrentUserPermission(
   try {
     const user = await getCurrentUser();
     if (!user) return false;
-
     return hasPermission(user as User, resource, permission);
-  } catch (error) {
-    console.error("Error checking user permission:", error);
+  } catch {
     return false;
   }
 }
@@ -188,10 +210,7 @@ export async function requirePermission(
   permission: Parameters<typeof hasPermission>[2]
 ): Promise<void> {
   const hasAccess = await checkCurrentUserPermission(resource, permission);
-
   if (!hasAccess) {
-    throw new Error(
-      `Access denied: Missing ${permission} permission for ${resource}`
-    );
+    throw new Error(`Access denied: Missing ${permission} permission for ${resource}`);
   }
 }

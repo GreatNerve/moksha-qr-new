@@ -1,15 +1,10 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  engineType = "library"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -89,4 +84,51 @@ enum Role {
   SCANNER
   ADMIN
   SUPER_ADMIN
+}
+
+model Department {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  code      String    @unique
+  isPreset  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  qrEntries QrEntry[]
+}
+
+model QrEntry {
+  id               String        @id @default(uuid())
+  name             String
+  email            String
+  rollNo           String?
+  departmentId     String?
+  department       Department?   @relation(fields: [departmentId], references: [id])
+  departmentName   String?
+  validDate        DateTime
+  status           QrEntryStatus @default(PENDING)
+  photoBlob        Bytes?
+  photoMimeType    String?
+  mailSent         Boolean       @default(false)
+  mailSentAt       DateTime?
+  selfieMailSentAt DateTime?
+  scanned          Boolean       @default(false)
+  scannedAt        DateTime?
+  scannedById      String?
+  addedByName      String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([email, validDate])
+  @@index([validDate])
+  @@index([email])
+  @@index([status])
+}
+
+enum QrEntryStatus {
+  PENDING
+  SELFIE_SENT
+  SELFIE_DONE
+  QR_SENT
+  SCANNED
+  EXPIRED
 }

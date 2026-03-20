@@ -22,6 +22,7 @@ type Attachment = {
   filename: string;
   content: Buffer | string;
   contentType?: string;
+  cid?: string;
 };
 
 interface BatchEmailParams {
@@ -112,6 +113,7 @@ export class MailService {
         filename: a.filename,
         content: a.content,
         type: a.contentType,
+        ...(a.cid ? { content_id: a.cid, inline: true } : {}),
       }));
     }
 
@@ -250,6 +252,7 @@ export class MailService {
             filename: att.filename,
             content: att.content,
             type: att.contentType,
+            ...(att.cid ? { content_id: att.cid, inline: true } : {}),
           }));
         }
 

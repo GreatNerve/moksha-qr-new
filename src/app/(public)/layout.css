@@ -1,0 +1,23 @@
+.public-root {
+  --col-bg: #110b06;
+  --col-bg-deep: #0c0804;
+  --col-gold: #675033;
+  --col-gold-light: #FDF8CD;
+  --col-teal: #466269;
+  --col-ember: #331C1D;
+  --col-text: #FDF8CD;
+  --col-text-dim: rgba(253, 248, 205, 0.45);
+  --col-text-faint: rgba(253, 248, 205, 0.18);
+  --col-border: rgba(103, 80, 51, 0.3);
+  --col-border-active: rgba(103, 80, 51, 0.75);
+  --col-error: #c47a82;
+  --col-error-bg: rgba(51, 28, 29, 0.3);
+  --col-error-border: rgba(51, 28, 29, 0.45);
+  --col-info: #7ab8bf;
+  --col-info-bg: rgba(35, 47, 47, 0.3);
+  --col-info-border: rgba(70, 98, 105, 0.4);
+
+  min-height: 100vh;
+  background: var(--col-bg);
+  color: var(--col-text);
+}
