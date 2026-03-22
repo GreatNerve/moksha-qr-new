@@ -1,8 +1,6 @@
+import { LOGO_URL } from "@/constant/config";
 import { format } from "date-fns";
 import { getThemeForDate, type EmailTheme } from "./theme";
-
-const LOGO_URL =
-  "https://res.cloudinary.com/duskgvnh4/image/upload/v1774012140/moksha_logo_hero_c7cxkh.png";
 
 export interface QrPassEmailData {
   name: string;
@@ -11,7 +9,6 @@ export interface QrPassEmailData {
   departmentName?: string | null;
   validDate: Date;
   hasPhoto: boolean;
-  goldLogoUrl: string;
 }
 
 export function buildQrPassEmail(data: QrPassEmailData): { subject: string; html: string } {
@@ -34,7 +31,6 @@ function buildHtml({
   dayLabel,
   hasPhoto,
   theme,
-  goldLogoUrl,
 }: QrPassEmailData & {
   validDateStr: string;
   dayLabel: string;
@@ -76,7 +72,7 @@ function buildHtml({
       <tr>
         <td style="padding:28px 32px 20px;text-align:center;border-bottom:1px solid ${theme.rowBorder};">
           ${hasPhoto
-            ? `<img src="cid:selfie_photo" alt="${name}" width="90" height="90" style="display:block;margin:0 auto 14px;width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid ${theme.accent};"/>`
+            ? `<img src="cid:selfie_photo" alt="${name}" width="120" height="120" style="display:block;margin:0 auto 14px;width:120px;height:120px;border-radius:20px;object-fit:cover;border:3px solid ${theme.accent};"/>`
             : `<table cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 14px;"><tr><td width="90" height="90" style="width:90px;height:90px;border-radius:50%;background:${theme.headerBg};border:3px solid ${theme.accent};text-align:center;vertical-align:middle;font-size:32px;font-weight:700;color:${theme.accentText};line-height:90px;">${name.charAt(0).toUpperCase()}</td></tr></table>`
           }
           <p style="margin:0 0 4px;font-size:20px;font-weight:700;color:#1a1008;letter-spacing:-0.3px;">${name}</p>
@@ -129,17 +125,11 @@ function buildHtml({
                 <p style="margin:0 0 16px;font-size:10px;letter-spacing:0.25em;text-transform:uppercase;color:rgba(253,248,205,0.4);">Show at Entry Gate</p>
                 <table cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
                   <tr>
-                    <td style="background:#FDF9F3;padding:10px;border-radius:4px;border:1px solid ${theme.headerTopBorder};line-height:0;font-size:0;">
+                    <td style="background:${theme.qrBg};padding:10px;border-radius:4px;border:1px solid ${theme.qrBorder};line-height:0;font-size:0;">
                       <img src="cid:qr_code" alt="Entry QR Code" width="200" height="200" style="display:block;width:200px;height:200px;border:0;outline:0;"/>
                     </td>
                   </tr>
                 </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:10px 16px;text-align:center;">
-                <img src="${goldLogoUrl}" alt="Moksha" width="30" height="30" style="display:inline-block;width:30px;height:30px;border-radius:50%;vertical-align:middle;margin-right:8px;border:1px solid ${theme.headerTopBorder};"/>
-                <span style="font-size:10px;color:rgba(253,248,205,0.4);letter-spacing:0.1em;vertical-align:middle;text-transform:uppercase;">Moksha 2026</span>
               </td>
             </tr>
             <tr>
@@ -155,7 +145,7 @@ function buildHtml({
     <table width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr>
         <td style="background:${theme.headerBg};padding:14px 32px;text-align:center;border-top:1px solid ${theme.accent}22;">
-          <p style="margin:0;font-size:11px;color:rgba(253,248,205,0.35);letter-spacing:0.04em;">Moksha 2026 · Cultural Festival · Automated email — do not reply</p>
+          <p style="margin:0;font-size:11px;color:rgba(253,248,205,0.35);letter-spacing:0.04em;">Moksha 2026 · Automated email — do not reply</p>
         </td>
       </tr>
     </table>

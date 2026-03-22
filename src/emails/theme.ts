@@ -82,3 +82,6 @@ const THEMES: [EmailTheme, EmailTheme, EmailTheme] = [
 export function getThemeForDate(date: Date): EmailTheme {
   return THEMES[date.getDate() % 3];
 }
+
+export const GOLD_LOGO_URL =
+  "https://res.cloudinary.com/duskgvnh4/image/upload/ar_1:1,c_crop,g_north_west/gold_peslvq.png";

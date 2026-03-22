@@ -7,12 +7,69 @@ import { MailService } from "@/servies/mail.service";
 import { QrEntryStatus } from "@prisma/client";
 import { format, isSameDay, startOfDay, endOfDay } from "date-fns";
 import QRCode from "qrcode";
+import sharp from "sharp";
 import { buildQrPassEmail } from "@/emails/qr-pass.template";
 import { buildSelfieRequestEmail } from "@/emails/selfie-request.template";
+import { getThemeForDate, GOLD_LOGO_URL } from "@/emails/theme";
+import { readFileSync } from "fs";
+import { join } from "path";
 
 const mail = MailService.getInstance();
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
-const GOLD_LOGO_URL = "https://res.cloudinary.com/duskgvnh4/image/upload/v1774019137/gold_peslvq.png";
+const QR_SIZE = 400;
+const QR_LOGO_SIZE = 72;
+const QR_LOGO_PADDING = 6;
+
+let cachedLogoBuffer: Buffer | null = null;
+
+function getLogoBuffer(): Buffer {
+  if (!cachedLogoBuffer) {
+    cachedLogoBuffer = readFileSync(join(process.cwd(), "public", "gold.png"));
+  }
+  return cachedLogoBuffer;
+}
+
+async function buildQrImageBuffer(qrToken: string, validDate: Date): Promise<Buffer> {
+  const theme = getThemeForDate(validDate);
+
+  const qrPng = await QRCode.toBuffer(qrToken, {
+    type: "png",
+    width: QR_SIZE,
+    margin: 2,
+    errorCorrectionLevel: "H",
+    color: { dark: theme.noteText, light: theme.qrBg },
+  });
+
+  try {
+    const logoBuffer = getLogoBuffer();
+
+    const logoResized = await sharp(logoBuffer)
+      .resize(QR_LOGO_SIZE, QR_LOGO_SIZE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+
+    const logoWithBg = await sharp({
+      create: {
+        width: QR_LOGO_SIZE + QR_LOGO_PADDING * 2,
+        height: QR_LOGO_SIZE + QR_LOGO_PADDING * 2,
+        channels: 4,
+        background: { r: 253, g: 248, b: 205, alpha: 1 },
+      },
+    })
+      .composite([{ input: logoResized, gravity: "center" }])
+      .png()
+      .toBuffer();
+
+    const offset = Math.round((QR_SIZE - QR_LOGO_SIZE - QR_LOGO_PADDING * 2) / 2);
+
+    return await sharp(qrPng)
+      .composite([{ input: logoWithBg, left: offset, top: offset }])
+      .png()
+      .toBuffer();
+  } catch {
+    return qrPng;
+  }
+}
 
 async function resolveDepartmentsBatch(
   deptSpecs: Array<{ id?: string; name?: string; code?: string }>
@@ -380,37 +437,30 @@ export async function sendSelfieMail(entryId: string) {
   });
 }
 
-export async function bulkSendSelfieMails(entryIds: string[]) {
+export async function bulkSendSelfieMails(entryIds: string[], overrideSend = false) {
   const results: { id: string; success: boolean; error?: string }[] = [];
 
   if (entryIds.length === 0) return results;
 
   const entries = await prisma.qrEntry.findMany({
-    where: { id: { in: entryIds }, status: QrEntryStatus.PENDING },
+    where: { id: { in: entryIds }, status: overrideSend ? undefined : QrEntryStatus.PENDING },
     select: { id: true, name: true, email: true, validDate: true },
   });
 
-  const mailResults: { id: string; success: boolean }[] = [];
+  const emailPayloads = entries.map((entry) => {
+    const selfieToken = createSelfieToken(entry.id);
+    const selfieUrl = `${BASE_URL}/qr/selfie?token=${encodeURIComponent(selfieToken)}`;
+    const { subject, html } = buildSelfieRequestEmail({
+      name: entry.name,
+      selfieUrl,
+      validDate: entry.validDate,
+    });
+    return { id: entry.id, to: entry.email, subject, html };
+  });
 
-  for (const entry of entries) {
-    try {
-      const selfieToken = createSelfieToken(entry.id);
-      const selfieUrl = `${BASE_URL}/qr/selfie?token=${encodeURIComponent(selfieToken)}`;
-      const { subject, html } = buildSelfieRequestEmail({
-        name: entry.name,
-        selfieUrl,
-        validDate: entry.validDate,
-      });
-      await mail.sendMail({ to: entry.email, subject, html });
-      mailResults.push({ id: entry.id, success: true });
-      results.push({ id: entry.id, success: true });
-    } catch (e: unknown) {
-      const err = e as { message?: string };
-      results.push({ id: entry.id, success: false, error: err?.message });
-    }
-  }
+  const batchResult = await mail.sendBatch(emailPayloads);
 
-  const successIds = mailResults.filter((r) => r.success).map((r) => r.id);
+  const successIds = batchResult.results.filter((r) => r.success).map((r) => r.id);
   if (successIds.length > 0) {
     await prisma.qrEntry.updateMany({
       where: { id: { in: successIds } },
@@ -418,9 +468,14 @@ export async function bulkSendSelfieMails(entryIds: string[]) {
     });
   }
 
+  batchResult.results.forEach((r) =>
+    results.push({ id: r.id, success: r.success, error: r.error })
+  );
+
+  const entryIdSet = new Set(entries.map((e) => e.id));
   for (const id of entryIds) {
-    if (!entries.find((e) => e.id === id)) {
-      results.push({ id, success: false, error: "Entry not found or already processed" });
+    if (!entryIdSet.has(id)) {
+      results.push({ id, success: false, error: "Entry not found or selfie not yet sent" });
     }
   }
 
@@ -467,13 +522,7 @@ export async function sendQrMail(entryId: string) {
   const photoExt = photoMime.split("/")[1] ?? "jpg";
 
   const qrToken = createQrTokenFromEntryId(entry.id, entry.email, format(entry.validDate, "yyyy-MM-dd"));
-
-  const qrImageBuffer = await QRCode.toBuffer(qrToken, {
-    type: "png",
-    width: 400,
-    margin: 3,
-    color: { dark: "#1a0f05", light: "#FDF9F3" },
-  });
+  const qrImageBuffer = await buildQrImageBuffer(qrToken, entry.validDate);
 
   const { subject, html } = buildQrPassEmail({
     name: entry.name,
@@ -482,7 +531,6 @@ export async function sendQrMail(entryId: string) {
     departmentName: entry.departmentName,
     validDate: entry.validDate,
     hasPhoto,
-    goldLogoUrl: GOLD_LOGO_URL,
   });
 
   const attachments: { filename: string; content: Buffer; contentType: string; cid: string }[] = [
@@ -512,27 +560,19 @@ export async function bulkSendQrMails(entryIds: string[], overrideSend = false) 
   if (entryIds.length === 0) return results;
 
   const entries = await prisma.qrEntry.findMany({
-    where: { id: { in: entryIds }, status: overrideSend ? undefined : QrEntryStatus.PENDING },
+    where: { id: { in: entryIds }, status: overrideSend ? undefined : QrEntryStatus.SELFIE_DONE },
     include: { department: true },
   });
 
-  const mailResults: { id: string; success: boolean }[] = [];
-
-  for (const entry of entries) {
-    try {
+  const emailPayloads = await Promise.all(
+    entries.map(async (entry) => {
       const hasPhoto = !!entry.photoBlob;
       const photoBuffer = hasPhoto ? Buffer.from(entry.photoBlob as Buffer) : null;
       const photoMime = entry.photoMimeType ?? "image/jpeg";
       const photoExt = photoMime.split("/")[1] ?? "jpg";
 
       const qrToken = createQrTokenFromEntryId(entry.id, entry.email, format(entry.validDate, "yyyy-MM-dd"));
-
-      const qrImageBuffer = await QRCode.toBuffer(qrToken, {
-        type: "png",
-        width: 400,
-        margin: 3,
-        color: { dark: "#1a0f05", light: "#FDF9F3" },
-      });
+      const qrImageBuffer = await buildQrImageBuffer(qrToken, entry.validDate);
 
       const { subject, html } = buildQrPassEmail({
         name: entry.name,
@@ -541,7 +581,6 @@ export async function bulkSendQrMails(entryIds: string[], overrideSend = false) 
         departmentName: entry.departmentName,
         validDate: entry.validDate,
         hasPhoto,
-        goldLogoUrl: GOLD_LOGO_URL,
       });
 
       const attachments: { filename: string; content: Buffer; contentType: string; cid: string }[] = [
@@ -557,16 +596,13 @@ export async function bulkSendQrMails(entryIds: string[], overrideSend = false) 
         });
       }
 
-      await mail.sendMail({ to: entry.email, subject, html, attachments });
-      mailResults.push({ id: entry.id, success: true });
-      results.push({ id: entry.id, success: true });
-    } catch (e: unknown) {
-      const err = e as { message?: string };
-      results.push({ id: entry.id, success: false, error: err?.message });
-    }
-  }
+      return { id: entry.id, to: entry.email, subject, html, attachments };
+    })
+  );
 
-  const successIds = mailResults.filter((r) => r.success).map((r) => r.id);
+  const batchResult = await mail.sendBatchWithAttachments(emailPayloads);
+
+  const successIds = batchResult.results.filter((r) => r.success).map((r) => r.id);
   if (successIds.length > 0) {
     await prisma.qrEntry.updateMany({
       where: { id: { in: successIds } },
@@ -574,8 +610,13 @@ export async function bulkSendQrMails(entryIds: string[], overrideSend = false) 
     });
   }
 
+  batchResult.results.forEach((r) =>
+    results.push({ id: r.id, success: r.success, error: r.error })
+  );
+
+  const entryIdSet = new Set(entries.map((e) => e.id));
   for (const id of entryIds) {
-    if (!entries.find((e) => e.id === id)) {
+    if (!entryIdSet.has(id)) {
       results.push({ id, success: false, error: "Entry not found or wrong status" });
     }
   }
@@ -620,7 +661,7 @@ export async function getQrEntriesPaginated({
   search,
   status,
   departmentName,
-  isSuperAdmin=false,
+  isSuperAdmin = false,
 }: {
   date: Date;
   page: number;

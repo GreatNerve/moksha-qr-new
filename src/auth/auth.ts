@@ -126,7 +126,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const token = credentials?.token as string;
         if (!token) return null;
 
+        console.log("QR Login attempt with token:", token);
         const userId = decodeToken(token);
+        console.log("Decoded user ID from token:", userId);
         if (!userId) return null;
 
         const user = await prisma.user.findUnique({

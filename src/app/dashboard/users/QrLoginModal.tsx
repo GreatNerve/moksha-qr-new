@@ -49,11 +49,12 @@ export function QrLoginModal({ open, onClose, user }: QrLoginModalProps) {
             />
           </div>
 
+          <p className="text-center text-xs max-w-[240px] break-words">
+            {qrUrl}
+          </p>
+
           <p className="text-center text-xs text-muted-foreground px-2">
             Scan to instantly log in as this scanner.
-          </p>
-          <p className="max-w-[200px] break-words text-center text-xs text-muted-foreground">
-            {qrUrl}
           </p>
         </div>
       </DialogContent>

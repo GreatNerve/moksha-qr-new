@@ -18,7 +18,7 @@ const BATCH_SIZE = 90;
 const BATCH_DELAY_MS = 1000;
 const ATTACHMENT_DELAY_MS = 540;
 
-type Attachment = {
+export type Attachment = {
   filename: string;
   content: Buffer | string;
   contentType?: string;
@@ -97,7 +97,12 @@ export class MailService {
       cc?: string | string[];
       bcc?: string | string[];
       reply_to?: string;
-      attachments?: Array<{ filename: string; content: string | Buffer; type?: string }>;
+      attachments?: Array<{
+        filename: string;
+        content: string;
+        content_type?: string;
+        contentId?: string;
+      }>;
     } = {
       from: this.from,
       to,
@@ -111,9 +116,9 @@ export class MailService {
     if (attachments && attachments.length > 0) {
       payload.attachments = attachments.map(a => ({
         filename: a.filename,
-        content: a.content,
-        type: a.contentType,
-        ...(a.cid ? { content_id: a.cid, inline: true } : {}),
+        content: Buffer.isBuffer(a.content) ? a.content.toString("base64") : a.content,
+        content_type: a.contentType,
+        ...(a.cid ? { contentId: a.cid } : {}),
       }));
     }
 
@@ -172,29 +177,18 @@ export class MailService {
 
         const response = await getResendInstance().batch.send(batchPayload as any);
 
-        if (response?.data && Array.isArray(response.data)) {
-          const responseData = response.data as Array<{ id?: string }>;
-          batch.forEach((email, index) => {
-            const resendId = responseData[index]?.id;
-            results.push({
-              id: email.id,
-              email: email.to,
-              resendId: resendId,
-              success: true,
-            });
-            successful++;
+        const responseData = Array.isArray(response?.data)
+          ? (response.data as Array<{ id?: string }>)
+          : [];
+        batch.forEach((email, index) => {
+          results.push({
+            id: email.id,
+            email: email.to,
+            resendId: responseData[index]?.id,
+            success: true,
           });
-        } else {
-          batch.forEach(email => {
-            results.push({
-              id: email.id,
-              email: email.to,
-              success: false,
-              error: "Invalid response from Resend",
-            });
-            failed++;
-          });
-        }
+          successful++;
+        });
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         batch.forEach(email => {
@@ -214,11 +208,7 @@ export class MailService {
       }
     }
 
-    return {
-      successful,
-      failed,
-      results,
-    };
+    return { successful, failed, results };
   }
 
   async sendBatchWithAttachments(emails: BatchEmailWithAttachmentParams[]): Promise<BatchSendResult> {
@@ -237,7 +227,12 @@ export class MailService {
           html: string;
           cc?: string | string[];
           bcc?: string | string[];
-          attachments?: Array<{ filename: string; content: string | Buffer; type?: string }>;
+          attachments?: Array<{
+            filename: string;
+            content: string | Buffer;
+            content_type?: string;
+            contentId?: string;
+          }>;
         } = {
           from: this.from,
           to: email.to,
@@ -250,31 +245,21 @@ export class MailService {
         if (email.attachments && email.attachments.length > 0) {
           payload.attachments = email.attachments.map(att => ({
             filename: att.filename,
-            content: att.content,
-            type: att.contentType,
-            ...(att.cid ? { content_id: att.cid, inline: true } : {}),
+            content: Buffer.isBuffer(att.content) ? att.content.toString("base64") : att.content,
+            content_type: att.contentType,
+            ...(att.cid ? { contentId: att.cid } : {}),
           }));
         }
 
         const response = await getResendInstance().emails.send(payload as any);
 
-        if (response?.data?.id) {
-          results.push({
-            id: email.id,
-            email: email.to,
-            resendId: response.data.id,
-            success: true,
-          });
-          successful++;
-        } else {
-          results.push({
-            id: email.id,
-            email: email.to,
-            success: false,
-            error: "Invalid response from Resend",
-          });
-          failed++;
-        }
+        results.push({
+          id: email.id,
+          email: email.to,
+          resendId: response?.data?.id,
+          success: true,
+        });
+        successful++;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         results.push({
@@ -292,11 +277,7 @@ export class MailService {
       }
     }
 
-    return {
-      successful,
-      failed,
-      results,
-    };
+    return { successful, failed, results };
   }
 }
 

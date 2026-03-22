@@ -1,13 +1,16 @@
 "use client";
 
-import { useState, useCallback, useRef, Suspense } from "react";
+import { useState, useCallback, useRef, Suspense, useEffect } from "react";
 import Image from "next/image";
+import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { useQrScanner } from "@/hooks/useQrScanner";
 import { ScannerOverlay } from "@/components/qr/scanner-overlay";
 import { ScannerDrawer } from "@/components/qr/scanner-drawer";
 import { useScanQr } from "@/hooks/useScanQr";
+import { hasPermission } from "@/lib/permissions";
 import type { DrawerState } from "@/hooks/useQrScanner";
-import { ScanQrCode, ShieldCheck, Wifi, AlertTriangle } from "lucide-react";
+import { ScanQrCode, ShieldCheck, Wifi, AlertTriangle, Loader2, ShieldX } from "lucide-react";
 
 const AUTO_CLOSE_SECONDS = 7;
 
@@ -25,10 +28,7 @@ function InstructionsScreen({
       {hasError ? (
         <div
           className="w-full rounded-xl p-5 flex flex-col items-center gap-3"
-          style={{
-            background: "rgba(51,28,29,0.6)",
-            border: "1px solid rgba(196,122,130,0.3)",
-          }}
+          style={{ background: "rgba(51,28,29,0.6)", border: "1px solid rgba(196,122,130,0.3)" }}
         >
           <AlertTriangle className="w-8 h-8 text-[#e08a90]" />
           <p className="text-sm text-[#e08a90] leading-relaxed">
@@ -88,7 +88,65 @@ function InstructionsScreen({
   );
 }
 
+function AccessDeniedScreen({ reason }: { reason: "unauthenticated" | "unauthorized" }) {
+  const router = useRouter();
+
+  return (
+    <div
+      className="relative flex flex-col items-center justify-center"
+      style={{ width: "100vw", height: "100dvh", background: "#110b06" }}
+    >
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ background: "radial-gradient(ellipse 75% 50% at 50% 0%, rgba(103,80,51,0.12) 0%, transparent 60%)" }}
+      />
+
+      <div className="relative z-10 flex flex-col items-center px-8 text-center gap-5 max-w-sm w-full">
+        <Image
+          src="/moksha_logo_hero.png"
+          alt="Moksha 2026"
+          width={1469}
+          height={651}
+          style={{ width: 140, height: "auto", opacity: 0.85, filter: "drop-shadow(0 0 16px rgba(103,80,51,0.5))" }}
+          priority
+        />
+
+        <div
+          className="w-full rounded p-5 flex flex-col items-center gap-3"
+          style={{ background: "linear-gradient(155deg, #1e1108 0%, #160d07 100%)", border: "1px solid rgba(196,122,130,0.35)" }}
+        >
+          <ShieldX className="w-9 h-9 text-[#c47a82]" strokeWidth={1.5} />
+          <p className="font-bold text-[#c47a82] text-base">
+            {reason === "unauthenticated" ? "Login Required" : "Access Denied"}
+          </p>
+          <p className="text-sm text-[#FDF8CD]/50 leading-relaxed">
+            {reason === "unauthenticated"
+              ? "You need to log in to access the QR scanner."
+              : "Your account does not have permission to use the QR scanner. Contact an administrator."}
+          </p>
+        </div>
+
+        {reason === "unauthenticated" && (
+          <button
+            onClick={() => router.push(`/admin/login?error=SessionRequired&callbackUrl=/scanner`)}
+            className="w-full py-4 text-sm font-bold tracking-widest uppercase text-[#FDF8CD] border-none cursor-pointer"
+            style={{
+              background: "linear-gradient(135deg, #331C1D 0%, #675033 50%, #466269 100%)",
+              clipPath: "polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))",
+            }}
+          >
+            Go to Login
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ScannerContent() {
+  const { data: session, status } = useSession();
+  const router = useRouter();
+
   const processingRef = useRef(false);
   const lastTokenRef = useRef<string>("");
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,6 +155,12 @@ function ScannerContent() {
   const [flash, setFlash] = useState<"green" | "red" | null>(null);
   const [drawerState, setDrawerState] = useState<DrawerState>(null);
   const [countdown, setCountdown] = useState(AUTO_CLOSE_SECONDS);
+
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      router.replace(`/admin/login?error=SessionRequired&callbackUrl=/scanner`);
+    }
+  }, [status, router]);
 
   const triggerFlash = useCallback((color: "green" | "red") => {
     setFlash(color);
@@ -158,6 +222,26 @@ function ScannerContent() {
 
   const { videoRef, cameraActive, cameraError, needsHttps, start, stop } = useQrScanner(handleToken);
 
+  if (status === "loading") {
+    return (
+      <div
+        className="flex items-center justify-center"
+        style={{ width: "100vw", height: "100dvh", background: "#110b06" }}
+      >
+        <Loader2 className="w-8 h-8 text-[#FDF8CD]/30 animate-spin" strokeWidth={1.5} />
+      </div>
+    );
+  }
+
+  if (status === "unauthenticated") {
+    return <AccessDeniedScreen reason="unauthenticated" />;
+  }
+
+  const canScan = hasPermission(session?.user ?? null, "QR", "SCAN");
+  if (!canScan) {
+    return <AccessDeniedScreen reason="unauthorized" />;
+  }
+
   const flashBg =
     flash === "green"
       ? "rgba(34,197,94,0.18)"
@@ -184,11 +268,7 @@ function ScannerContent() {
       />
 
       {cameraActive && (
-        <ScannerOverlay
-          flash={flash}
-          needsHttps={needsHttps}
-          cameraError={cameraError}
-        />
+        <ScannerOverlay flash={flash} needsHttps={needsHttps} cameraError={cameraError} />
       )}
 
       <div className="absolute top-0 left-0 right-0 flex flex-col items-center pt-8 pointer-events-none z-10">
@@ -231,8 +311,7 @@ function ScannerContent() {
             className="w-full max-w-xs py-4 text-sm tracking-widest uppercase text-[#FDF8CD] border-none cursor-pointer"
             style={{
               background: "linear-gradient(135deg, #331C1D 0%, #675033 50%, #466269 100%)",
-              clipPath:
-                "polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))",
+              clipPath: "polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))",
             }}
           >
             Start Scanner

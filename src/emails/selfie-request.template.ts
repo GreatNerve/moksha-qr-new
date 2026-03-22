@@ -121,7 +121,7 @@ function buildHtml({
       <tr>
         <td style="background:${theme.headerBg};padding:14px 32px;text-align:center;border-top:1px solid ${theme.accent}22;">
           <p style="margin:0;font-size:11px;color:rgba(253,248,205,0.35);letter-spacing:0.04em;">
-            Moksha 2026 · Cultural Festival · Automated email — do not reply
+            Moksha 2026 · Automated email — do not reply
           </p>
         </td>
       </tr>

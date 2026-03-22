@@ -11,16 +11,16 @@ type Stage = "loading" | "error" | "success";
 function QrLoginContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const token = searchParams.get("token");
+  const rawToken = searchParams.get("token");
   const attempted = useRef(false);
   const [stage, setStage] = useState<Stage>("loading");
   const [errorMsg, setErrorMsg] = useState("Invalid or expired QR code");
 
   useEffect(() => {
-    if (!token || attempted.current) return;
+    if (!rawToken || attempted.current) return;
     attempted.current = true;
 
-    signIn("credentials-qr", { token, redirect: false })
+    signIn("credentials-qr", { token: rawToken, redirect: false })
       .then((res) => {
         if (res?.ok) {
           setStage("success");
@@ -29,6 +29,8 @@ function QrLoginContent() {
           setErrorMsg(
             res?.error === "CredentialsSignin"
               ? "This QR code is invalid or your account does not have scanner access."
+              : res?.error === "AccessDenied"
+              ? "Your account is blocked or does not have scanner access."
               : "Sign in failed. Please try again."
           );
           setStage("error");
@@ -38,9 +40,9 @@ function QrLoginContent() {
         setErrorMsg("Network error. Please check your connection and try again.");
         setStage("error");
       });
-  }, [token, router]);
+  }, [rawToken, router]);
 
-  if (!token) {
+  if (!rawToken) {
     return <ErrorScreen message="No token found in QR code." />;
   }
 
@@ -91,10 +93,7 @@ function Screen({ children }: { children: React.ReactNode }) {
     >
       <div
         className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 75% 50% at 50% 0%, rgba(103,80,51,0.15) 0%, transparent 58%)",
-        }}
+        style={{ background: "radial-gradient(ellipse 75% 50% at 50% 0%, rgba(103,80,51,0.15) 0%, transparent 58%)" }}
       />
       <Image
         src="/moksha_logo_hero.png"
@@ -108,8 +107,7 @@ function Screen({ children }: { children: React.ReactNode }) {
       <div
         className="relative z-10 w-full max-w-sm p-8 text-center"
         style={{
-          background:
-            "linear-gradient(155deg, #1e1108 0%, #160d07 55%, #120c06 100%)",
+          background: "linear-gradient(155deg, #1e1108 0%, #160d07 55%, #120c06 100%)",
           border: "1px solid rgba(103,80,51,0.4)",
           borderRadius: 4,
         }}
@@ -131,22 +129,17 @@ function ErrorScreen({ message }: { message: string }) {
       <p className="font-semibold text-base" style={{ color: "#c47a82" }}>
         Access Denied
       </p>
-      <p
-        className="text-sm mt-2 leading-relaxed"
-        style={{ color: "rgba(253,248,205,0.45)" }}
-      >
+      <p className="text-sm mt-2 leading-relaxed" style={{ color: "rgba(253,248,205,0.45)" }}>
         {message}
       </p>
       <a
         href="/admin/login"
         className="inline-block mt-5 text-xs tracking-widest uppercase py-2.5 px-6"
         style={{
-          background:
-            "linear-gradient(135deg, #331C1D 0%, #675033 50%, #466269 100%)",
+          background: "linear-gradient(135deg, #331C1D 0%, #675033 50%, #466269 100%)",
           color: "#FDF8CD",
           textDecoration: "none",
-          clipPath:
-            "polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))",
+          clipPath: "polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))",
         }}
       >
         Go to Login

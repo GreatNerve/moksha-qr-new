@@ -75,7 +75,7 @@ export function NavUser({
 
               <DropdownMenuItem
                 className="cursor-pointer"
-                onClick={() => signOut({ callbackUrl: "/login" })}
+                onClick={() => signOut({ callbackUrl: "/admin/login" })}
               >
                 <LogOut />
                 Log out
