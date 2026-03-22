@@ -14,6 +14,7 @@ function getResendInstance(): Resend {
 }
 
 const MAIL_FROM = process.env.MAIL_FROM || "no-reply@example.com";
+const MOCK_MAIL = process.env.MOCK_MAIL !== "false";
 const BATCH_SIZE = 90;
 const BATCH_DELAY_MS = 1000;
 const ATTACHMENT_DELAY_MS = 540;
@@ -87,6 +88,11 @@ export class MailService {
   }): Promise<{ id?: string }> {
     const { to, subject, html, attachments, cc, bcc, replyTo } = params;
 
+    if (MOCK_MAIL) {
+      console.log("[MOCK MAIL] sendMail", { to, subject, attachments: attachments?.map(a => a.filename) });
+      return { id: `mock_${Date.now()}` };
+    }
+
     await sleep(700);
 
     const payload: {
@@ -142,6 +148,12 @@ export class MailService {
     html: string;
   }): Promise<{ id?: string }> {
     const { to, bcc, subject, html } = params;
+
+    if (MOCK_MAIL) {
+      console.log("[MOCK MAIL] sendBcc", { to, bcc, subject });
+      return { id: `mock_${Date.now()}` };
+    }
+
     try {
       const response = await getResendInstance().emails.send({
         from: this.from,
@@ -164,6 +176,15 @@ export class MailService {
 
     for (let i = 0; i < emails.length; i += BATCH_SIZE) {
       const batch = emails.slice(i, i + BATCH_SIZE);
+
+      if (MOCK_MAIL) {
+        batch.forEach((email, index) => {
+          console.log("[MOCK MAIL] sendBatch", { to: email.to, subject: email.subject });
+          results.push({ id: email.id, email: email.to, resendId: `mock_${i}_${index}`, success: true });
+          successful++;
+        });
+        continue;
+      }
 
       try {
         const batchPayload = batch.map(email => ({
@@ -192,12 +213,7 @@ export class MailService {
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         batch.forEach(email => {
-          results.push({
-            id: email.id,
-            email: email.to,
-            success: false,
-            error: errMsg,
-          });
+          results.push({ id: email.id, email: email.to, success: false, error: errMsg });
           failed++;
         });
         console.error(`Failed to send batch ${Math.floor(i / BATCH_SIZE) + 1}:`, errMsg);
@@ -218,6 +234,13 @@ export class MailService {
 
     for (let i = 0; i < emails.length; i++) {
       const email = emails[i];
+
+      if (MOCK_MAIL) {
+        console.log("[MOCK MAIL] sendBatchWithAttachments", { to: email.to, subject: email.subject, attachments: email.attachments?.map(a => a.filename) });
+        results.push({ id: email.id, email: email.to, resendId: `mock_${i}`, success: true });
+        successful++;
+        continue;
+      }
 
       try {
         const payload: {
@@ -253,21 +276,11 @@ export class MailService {
 
         const response = await getResendInstance().emails.send(payload as any);
 
-        results.push({
-          id: email.id,
-          email: email.to,
-          resendId: response?.data?.id,
-          success: true,
-        });
+        results.push({ id: email.id, email: email.to, resendId: response?.data?.id, success: true });
         successful++;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
-        results.push({
-          id: email.id,
-          email: email.to,
-          success: false,
-          error: errMsg,
-        });
+        results.push({ id: email.id, email: email.to, success: false, error: errMsg });
         failed++;
         console.error(`Failed to send email to ${email.to}:`, errMsg);
       }
