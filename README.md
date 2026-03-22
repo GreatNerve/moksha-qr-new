@@ -12,7 +12,7 @@
 ## 1. Clone & Install
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/GreatNerve/moksha-qr-new
 cd moksha-qr-new
 npm install
 ```
