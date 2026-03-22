@@ -14,7 +14,7 @@ function getResendInstance(): Resend {
 }
 
 const MAIL_FROM = process.env.MAIL_FROM || "no-reply@example.com";
-const MOCK_MAIL = process.env.MOCK_MAIL !== "false";
+const MOCK_MAIL = process.env.MOCK_MAIL === "true";
 const BATCH_SIZE = 90;
 const BATCH_DELAY_MS = 1000;
 const ATTACHMENT_DELAY_MS = 540;

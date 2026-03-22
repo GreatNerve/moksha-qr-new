@@ -245,3 +245,46 @@ export function useDepartments() {
     staleTime: 60000,
   });
 }
+
+
+export function useBulkInvalidateQr() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (entryIds: string[]) => {
+      const res = await fetch("/api/qr/bulk-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds, action: "invalidate" }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message ?? "Failed");
+      return json.data as { count: number };
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: [QR_KEY] });
+      toast.success(`${data.count} entries invalidated`);
+    },
+    onError: (e: Error) => toast.error(e.message ?? "Failed to invalidate"),
+  });
+}
+ 
+export function useBulkRevalidateQr() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (entryIds: string[]) => {
+      const res = await fetch("/api/qr/bulk-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds, action: "revalidate" }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message ?? "Failed");
+      return json.data as { count: number };
+    },
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: [QR_KEY] });
+      toast.success(`${data.count} entries revalidated`);
+    },
+    onError: (e: Error) => toast.error(e.message ?? "Failed to revalidate"),
+  });
+}

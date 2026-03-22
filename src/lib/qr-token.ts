@@ -4,6 +4,8 @@ import { parseISO, isSameDay } from "date-fns";
 const SECRET = process.env.QR_TOKEN_SECRET ?? "moksha-qr-secret-change-in-prod-32chars!!";
 const SELFIE_SECRET = process.env.QR_SELFIE_SECRET ?? "moksha-selfie-secret-change-in-prod-32chars!!";
 
+export const DEFAULT_TOKEN_EXPIRY_HOURS = process.env.QR_TOKEN_EXPIRY_HOURS ? parseInt(process.env.QR_TOKEN_EXPIRY_HOURS) : 12;
+
 export interface QrPayload {
   id: string;
   email: string;
@@ -98,7 +100,7 @@ export interface VerifySelfieResult {
   error?: "TAMPERED" | "MALFORMED" | "EXPIRED";
 }
 
-export function verifySelfieToken(token: string, maxAgeMsSeconds: number = 24 * 60 * 60 * 1000): VerifySelfieResult {
+export function verifySelfieToken(token: string, maxAgeMsSeconds: number = DEFAULT_TOKEN_EXPIRY_HOURS * 60 * 60 * 1000): VerifySelfieResult {
   try {
     const dotIdx = token.lastIndexOf(".");
     if (dotIdx === -1) return { valid: false, error: "MALFORMED" };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,7 +50,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { toast } from "sonner";
 import {
   type QrEntryRow,
   type QrEntryStatus,
@@ -58,36 +57,17 @@ import {
   useBulkSendQrMail,
   useInvalidateQrEntry,
   useDeleteQrEntry,
+  useBulkInvalidateQr,
+  useBulkRevalidateQr,
 } from "@/hooks/useQrEntries";
 
-const STATUS_BADGE: Record<
-  QrEntryStatus,
-  { label: string; className: string }
-> = {
-  PENDING: {
-    label: "Pending",
-    className: "bg-gray-50 text-gray-600 border-gray-200",
-  },
-  SELFIE_SENT: {
-    label: "Selfie Sent",
-    className: "bg-blue-50 text-blue-700 border-blue-200",
-  },
-  SELFIE_DONE: {
-    label: "Selfie Done",
-    className: "bg-purple-50 text-purple-700 border-purple-200",
-  },
-  QR_SENT: {
-    label: "QR Sent",
-    className: "bg-yellow-50 text-yellow-700 border-yellow-200",
-  },
-  SCANNED: {
-    label: "Scanned",
-    className: "bg-green-50 text-green-700 border-green-200",
-  },
-  EXPIRED: {
-    label: "Invalidated",
-    className: "bg-red-50 text-red-600 border-red-200",
-  },
+const STATUS_BADGE: Record<QrEntryStatus, { label: string; className: string }> = {
+  PENDING: { label: "Pending", className: "bg-gray-50 text-gray-600 border-gray-200" },
+  SELFIE_SENT: { label: "Selfie Sent", className: "bg-blue-50 text-blue-700 border-blue-200" },
+  SELFIE_DONE: { label: "Selfie Done", className: "bg-purple-50 text-purple-700 border-purple-200" },
+  QR_SENT: { label: "QR Sent", className: "bg-yellow-50 text-yellow-700 border-yellow-200" },
+  SCANNED: { label: "Scanned", className: "bg-green-50 text-green-700 border-green-200" },
+  EXPIRED: { label: "Invalidated", className: "bg-red-50 text-red-600 border-red-200" },
 };
 
 interface QrTableProps {
@@ -111,15 +91,7 @@ function fmtDate(iso: string | null) {
   });
 }
 
-function SentIcon({
-  sent,
-  sentAt,
-  label,
-}: {
-  sent: boolean;
-  sentAt: string | null;
-  label: string;
-}) {
+function SentIcon({ sent, sentAt, label }: { sent: boolean; sentAt: string | null; label: string }) {
   return (
     <TooltipProvider>
       <Tooltip>
@@ -131,9 +103,7 @@ function SentIcon({
           )}
         </TooltipTrigger>
         <TooltipContent>
-          {sent
-            ? `${label} sent${sentAt ? ` · ${fmtDate(sentAt)}` : ""}`
-            : `${label} not sent`}
+          {sent ? `${label} sent${sentAt ? ` · ${fmtDate(sentAt)}` : ""}` : `${label} not sent`}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -157,25 +127,36 @@ export function QrTable({
     entry: QrEntryRow;
     action: "invalidate" | "revalidate" | "delete";
   } | null>(null);
+  const [bulkActionConfirm, setBulkActionConfirm] = useState<"invalidate" | "revalidate" | null>(null);
 
   const sendSelfieMail = useBulkSendSelfieMail();
   const sendQrMail = useBulkSendQrMail();
   const invalidateQr = useInvalidateQrEntry();
   const deleteQr = useDeleteQrEntry();
+  const bulkInvalidate = useBulkInvalidateQr();
+  const bulkRevalidate = useBulkRevalidateQr();
 
-  const allPageSelected =
-    entries.length > 0 && entries.every((e) => selected.has(e.id));
-  const somePageSelected = entries.some((e) => selected.has(e.id));
+  const selectedIds = useMemo(() => Array.from(selected), [selected]);
 
-  const toggleSelect = (id: string) => {
+  const allPageSelected = useMemo(
+    () => entries.length > 0 && entries.every((e) => selected.has(e.id)),
+    [entries, selected]
+  );
+
+  const somePageSelected = useMemo(
+    () => entries.some((e) => selected.has(e.id)),
+    [entries, selected]
+  );
+
+  const toggleSelect = useCallback((id: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-  };
+  }, []);
 
-  const toggleAll = () => {
+  const toggleAll = useCallback(() => {
     const allIds = entries.map((e) => e.id);
     if (allPageSelected) {
       setSelected((prev) => {
@@ -190,37 +171,56 @@ export function QrTable({
         return next;
       });
     }
-  };
+  }, [entries, allPageSelected]);
 
-  const handleSendSelfieMail = () => {
-    sendSelfieMail.mutate(Array.from(selected), {
-      onSuccess: () => setSelected(new Set()),
-    });
-  };
+  const clearSelected = useCallback(() => setSelected(new Set()), []);
 
-  const handleSendQrMail = () => {
-    sendQrMail.mutate(Array.from(selected), {
-      onSuccess: () => setSelected(new Set()),
-    });
-  };
+  const handleSendSelfieMail = useCallback(() => {
+    sendSelfieMail.mutate(selectedIds, { onSuccess: clearSelected });
+  }, [sendSelfieMail, selectedIds, clearSelected]);
 
-  const handleConfirmAction = async () => {
+  const handleSendQrMail = useCallback(() => {
+    sendQrMail.mutate(selectedIds, { onSuccess: clearSelected });
+  }, [sendQrMail, selectedIds, clearSelected]);
+
+  const handleBulkInvalidate = useCallback(() => {
+    setBulkActionConfirm("invalidate");
+  }, []);
+
+  const handleBulkRevalidate = useCallback(() => {
+    setBulkActionConfirm("revalidate");
+  }, []);
+
+  const handleBulkConfirm = useCallback(() => {
+    if (!bulkActionConfirm) return;
+    if (bulkActionConfirm === "invalidate") {
+      bulkInvalidate.mutate(selectedIds, { onSuccess: () => { clearSelected(); setBulkActionConfirm(null); } });
+    } else {
+      bulkRevalidate.mutate(selectedIds, { onSuccess: () => { clearSelected(); setBulkActionConfirm(null); } });
+    }
+  }, [bulkActionConfirm, bulkInvalidate, bulkRevalidate, selectedIds, clearSelected]);
+
+  const handleConfirmAction = useCallback(async () => {
     if (!actionTarget) return;
     const { entry, action } = actionTarget;
-
     if (action === "delete") {
-      deleteQr.mutate(entry.id, {
-        onSuccess: () => setActionTarget(null),
-      });
+      deleteQr.mutate(entry.id, { onSuccess: () => setActionTarget(null) });
     } else {
-      invalidateQr.mutate(
-        { entryId: entry.id, action },
-        {
-          onSuccess: () => setActionTarget(null),
-        }
-      );
+      invalidateQr.mutate({ entryId: entry.id, action }, { onSuccess: () => setActionTarget(null) });
     }
-  };
+  }, [actionTarget, deleteQr, invalidateQr]);
+
+  const handleSetActionTarget = useCallback(
+    (entry: QrEntryRow, action: "invalidate" | "revalidate" | "delete") => {
+      setActionTarget({ entry, action });
+    },
+    []
+  );
+
+  const handlePrevPage = useCallback(() => onPageChange(page - 1), [onPageChange, page]);
+  const handleNextPage = useCallback(() => onPageChange(page + 1), [onPageChange, page]);
+
+  const isActing = invalidateQr.isPending || deleteQr.isPending;
 
   if (isLoading) {
     return (
@@ -232,53 +232,11 @@ export function QrTable({
     );
   }
 
-  const isActing = invalidateQr.isPending || deleteQr.isPending;
-
-  const ActionButtons = ({ entry }: { entry: QrEntryRow }) => (
-    <div className="flex items-center gap-1">
-      {entry.status !== "EXPIRED" ? (
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-7 w-7 border-red-200 text-red-600 hover:bg-red-50"
-          title="Invalidate"
-          onClick={() => setActionTarget({ entry, action: "invalidate" })}
-          disabled={isActing}
-        >
-          <ShieldOff className="h-3.5 w-3.5" />
-        </Button>
-      ) : (
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-7 w-7 border-green-200 text-green-600 hover:bg-green-50"
-          title="Revalidate"
-          onClick={() => setActionTarget({ entry, action: "revalidate" })}
-          disabled={isActing}
-        >
-          <ShieldCheck className="h-3.5 w-3.5" />
-        </Button>
-      )}
-      <Button
-        variant="outline"
-        size="icon"
-        className="h-7 w-7 border-red-200 text-red-600 hover:bg-red-50"
-        title="Delete"
-        onClick={() => setActionTarget({ entry, action: "delete" })}
-        disabled={isActing}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </Button>
-    </div>
-  );
-
   return (
     <>
       {selected.size > 0 && isSuperAdmin && (
         <div className="flex items-center gap-2 py-2 px-3 bg-blue-50 border border-blue-200 rounded-md flex-wrap">
-          <span className="text-xs text-blue-700 font-medium">
-            {selected.size} selected
-          </span>
+          <span className="text-xs text-blue-700 font-medium">{selected.size} selected</span>
           <Button
             size="sm"
             variant="outline"
@@ -300,10 +258,25 @@ export function QrTable({
           </Button>
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => setSelected(new Set())}
-            className="text-xs h-7"
+            variant="outline"
+            onClick={handleBulkInvalidate}
+            disabled={bulkInvalidate.isPending}
+            className="h-7 text-xs border-red-200 text-red-600 hover:bg-red-50"
           >
+            <ShieldOff className="h-3.5 w-3.5 mr-1" />
+            {bulkInvalidate.isPending ? "Invalidating..." : "Invalidate"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleBulkRevalidate}
+            disabled={bulkRevalidate.isPending}
+            className="h-7 text-xs border-green-200 text-green-600 hover:bg-green-50"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 mr-1" />
+            {bulkRevalidate.isPending ? "Revalidating..." : "Revalidate"}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={clearSelected} className="text-xs h-7">
             Clear
           </Button>
         </div>
@@ -373,10 +346,7 @@ export function QrTable({
                 {entries.map((entry) => {
                   const s = STATUS_BADGE[entry.status];
                   return (
-                    <TableRow
-                      key={entry.id}
-                      className={entry.status === "EXPIRED" ? "opacity-50" : ""}
-                    >
+                    <TableRow key={entry.id} className={entry.status === "EXPIRED" ? "opacity-50" : ""}>
                       {isSuperAdmin && (
                         <TableCell>
                           <Checkbox
@@ -385,20 +355,12 @@ export function QrTable({
                           />
                         </TableCell>
                       )}
-                      <TableCell className="font-medium">
-                        {entry.name}
-                      </TableCell>
+                      <TableCell className="font-medium">{entry.name}</TableCell>
                       <TableCell className="text-sm">{entry.email}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {entry.rollNo ?? "-"}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {entry.departmentName ?? "-"}
-                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{entry.rollNo ?? "-"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{entry.departmentName ?? "-"}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={s.className}>
-                          {s.label}
-                        </Badge>
+                        <Badge variant="outline" className={s.className}>{s.label}</Badge>
                       </TableCell>
                       <TableCell>
                         {entry.photoDataUrl ? (
@@ -414,26 +376,15 @@ export function QrTable({
                         )}
                       </TableCell>
                       <TableCell className="text-center">
-                        <SentIcon
-                          sent={!!entry.selfieMailSentAt}
-                          sentAt={entry.selfieMailSentAt}
-                          label="Selfie mail"
-                        />
+                        <SentIcon sent={!!entry.selfieMailSentAt} sentAt={entry.selfieMailSentAt} label="Selfie mail" />
                       </TableCell>
                       <TableCell className="text-center">
-                        <SentIcon
-                          sent={entry.mailSent}
-                          sentAt={entry.mailSentAt}
-                          label="QR mail"
-                        />
+                        <SentIcon sent={entry.mailSent} sentAt={entry.mailSentAt} label="QR mail" />
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {entry.addedByName}
-                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{entry.addedByName}</TableCell>
                       {isSuperAdmin && (
                         <TableCell>
-                          {entry.status === "QR_SENT" ||
-                          entry.status === "SCANNED" ? (
+                          {entry.status === "QR_SENT" || entry.status === "SCANNED" ? (
                             <button
                               onClick={() => setQrEntry(entry)}
                               className="text-xs text-primary underline hover:opacity-75"
@@ -441,15 +392,47 @@ export function QrTable({
                               View QR
                             </button>
                           ) : (
-                            <span className="text-xs text-muted-foreground">
-                              -
-                            </span>
+                            <span className="text-xs text-muted-foreground">-</span>
                           )}
                         </TableCell>
                       )}
                       {isSuperAdmin && (
                         <TableCell>
-                          <ActionButtons entry={entry} />
+                          <div className="flex items-center gap-1">
+                            {entry.status !== "EXPIRED" ? (
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7 border-red-200 text-red-600 hover:bg-red-50"
+                                title="Invalidate"
+                                onClick={() => handleSetActionTarget(entry, "invalidate")}
+                                disabled={isActing}
+                              >
+                                <ShieldOff className="h-3.5 w-3.5" />
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7 border-green-200 text-green-600 hover:bg-green-50"
+                                title="Revalidate"
+                                onClick={() => handleSetActionTarget(entry, "revalidate")}
+                                disabled={isActing}
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="h-7 w-7 border-red-200 text-red-600 hover:bg-red-50"
+                              title="Delete"
+                              onClick={() => handleSetActionTarget(entry, "delete")}
+                              disabled={isActing}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </TableCell>
                       )}
                     </TableRow>
@@ -465,18 +448,12 @@ export function QrTable({
               return (
                 <div
                   key={entry.id}
-                  className={`rounded-lg border bg-card p-4 space-y-3 ${
-                    entry.status === "EXPIRED" ? "opacity-50" : ""
-                  }`}
+                  className={`rounded-lg border bg-card p-4 space-y-3 ${entry.status === "EXPIRED" ? "opacity-50" : ""}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm truncate">
-                        {entry.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {entry.email}
-                      </p>
+                      <p className="font-semibold text-sm truncate">{entry.name}</p>
+                      <p className="text-xs text-muted-foreground truncate">{entry.email}</p>
                     </div>
                     {isSuperAdmin && (
                       <Checkbox
@@ -487,9 +464,7 @@ export function QrTable({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant="outline" className={`text-xs ${s.className}`}>
-                      {s.label}
-                    </Badge>
+                    <Badge variant="outline" className={`text-xs ${s.className}`}>{s.label}</Badge>
                     {entry.photoDataUrl ? (
                       <button onClick={() => setPhotoEntry(entry)}>
                         <img
@@ -506,51 +481,34 @@ export function QrTable({
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {entry.rollNo && (
                       <>
-                        <div className="font-medium text-muted-foreground">
-                          Roll No
-                        </div>
+                        <div className="font-medium text-muted-foreground">Roll No</div>
                         <div className="text-right">{entry.rollNo}</div>
                       </>
                     )}
                     {entry.departmentName && (
                       <>
-                        <div className="font-medium text-muted-foreground">
-                          Department
-                        </div>
-                        <div className="text-right text-primary">
-                          {entry.departmentName}
-                        </div>
+                        <div className="font-medium text-muted-foreground">Department</div>
+                        <div className="text-right text-primary">{entry.departmentName}</div>
                       </>
                     )}
-                    <div className="font-medium text-muted-foreground">
-                      Added By
-                    </div>
+                    <div className="font-medium text-muted-foreground">Added By</div>
                     <div className="text-right">{entry.addedByName}</div>
                   </div>
 
                   <div className="flex items-center gap-4 pt-1 border-t text-xs">
                     <div className="flex items-center gap-2">
-                      <SentIcon
-                        sent={!!entry.selfieMailSentAt}
-                        sentAt={entry.selfieMailSentAt}
-                        label="Selfie"
-                      />
+                      <SentIcon sent={!!entry.selfieMailSentAt} sentAt={entry.selfieMailSentAt} label="Selfie" />
                       <span className="text-muted-foreground">Selfie</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <SentIcon
-                        sent={entry.mailSent}
-                        sentAt={entry.mailSentAt}
-                        label="QR"
-                      />
+                      <SentIcon sent={entry.mailSent} sentAt={entry.mailSentAt} label="QR" />
                       <span className="text-muted-foreground">QR</span>
                     </div>
                   </div>
 
                   {isSuperAdmin && (
                     <div className="flex gap-2 pt-1 border-t">
-                      {entry.status === "QR_SENT" ||
-                      entry.status === "SCANNED" ? (
+                      {(entry.status === "QR_SENT" || entry.status === "SCANNED") && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -561,8 +519,39 @@ export function QrTable({
                           <Eye className="h-3.5 w-3.5 mr-1" />
                           View QR
                         </Button>
-                      ) : null}
-                      <ActionButtons entry={entry} />
+                      )}
+                      <div className="flex items-center gap-1">
+                        {entry.status !== "EXPIRED" ? (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7 border-red-200 text-red-600 hover:bg-red-50"
+                            onClick={() => handleSetActionTarget(entry, "invalidate")}
+                            disabled={isActing}
+                          >
+                            <ShieldOff className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7 border-green-200 text-green-600 hover:bg-green-50"
+                            onClick={() => handleSetActionTarget(entry, "revalidate")}
+                            disabled={isActing}
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-7 w-7 border-red-200 text-red-600 hover:bg-red-50"
+                          onClick={() => handleSetActionTarget(entry, "delete")}
+                          disabled={isActing}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -582,7 +571,7 @@ export function QrTable({
                 variant="outline"
                 size="icon"
                 className="h-7 w-7"
-                onClick={() => onPageChange(page - 1)}
+                onClick={handlePrevPage}
                 disabled={page <= 1 || isFetching}
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -591,7 +580,7 @@ export function QrTable({
                 variant="outline"
                 size="icon"
                 className="h-7 w-7"
-                onClick={() => onPageChange(page + 1)}
+                onClick={handleNextPage}
                 disabled={page >= totalPages || isFetching}
               >
                 <ChevronRight className="h-4 w-4" />
@@ -613,9 +602,7 @@ export function QrTable({
                 alt="Selfie"
                 className="w-48 h-48 md:h-64 md:w-64 rounded-full object-cover border shadow"
               />
-              <p className="text-sm text-muted-foreground text-center">
-                {photoEntry.email}
-              </p>
+              <p className="text-sm text-muted-foreground text-center">{photoEntry.email}</p>
             </div>
           )}
         </DialogContent>
@@ -638,19 +625,43 @@ export function QrTable({
                     fgColor="#110b06"
                   />
                 </div>
-                <p className="text-xs text-muted-foreground text-center">
-                  {qrEntry.email}
-                </p>
+                <p className="text-xs text-muted-foreground text-center">{qrEntry.email}</p>
               </div>
             )}
           </DialogContent>
         </Dialog>
       )}
 
-      <AlertDialog
-        open={!!actionTarget}
-        onOpenChange={() => setActionTarget(null)}
-      >
+      <AlertDialog open={!!bulkActionConfirm} onOpenChange={() => setBulkActionConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {bulkActionConfirm === "invalidate" ? "Bulk Invalidate" : "Bulk Revalidate"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {bulkActionConfirm === "invalidate"
+                ? `Invalidate ${selected.size} selected entr${selected.size === 1 ? "y" : "ies"}? They will no longer be scannable.`
+                : `Revalidate ${selected.size} selected entr${selected.size === 1 ? "y" : "ies"}? Their scan status will be reset.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={bulkInvalidate.isPending || bulkRevalidate.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkConfirm}
+              disabled={bulkInvalidate.isPending || bulkRevalidate.isPending}
+              className={bulkActionConfirm === "invalidate" ? "bg-red-600 hover:bg-red-700" : ""}
+            >
+              {bulkInvalidate.isPending || bulkRevalidate.isPending
+                ? "Processing..."
+                : bulkActionConfirm === "invalidate" ? "Invalidate All" : "Revalidate All"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!actionTarget} onOpenChange={() => setActionTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -660,31 +671,13 @@ export function QrTable({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {actionTarget?.action === "invalidate" && (
-                <>
-                  Invalidate QR for{" "}
-                  <span className="font-semibold">
-                    {actionTarget.entry.name}
-                  </span>
-                  ? This prevents scanning.
-                </>
+                <>Invalidate QR for <span className="font-semibold">{actionTarget.entry.name}</span>? This prevents scanning.</>
               )}
               {actionTarget?.action === "revalidate" && (
-                <>
-                  Revalidate QR for{" "}
-                  <span className="font-semibold">
-                    {actionTarget.entry.name}
-                  </span>
-                  ? This generates a new token and resets scan status.
-                </>
+                <>Revalidate QR for <span className="font-semibold">{actionTarget.entry.name}</span>? This generates a new token and resets scan status.</>
               )}
               {actionTarget?.action === "delete" && (
-                <>
-                  Permanently delete{" "}
-                  <span className="font-semibold">
-                    {actionTarget.entry.name}
-                  </span>
-                  ? This cannot be undone.
-                </>
+                <>Permanently delete <span className="font-semibold">{actionTarget.entry.name}</span>? This cannot be undone.</>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -693,11 +686,7 @@ export function QrTable({
             <AlertDialogAction
               onClick={handleConfirmAction}
               disabled={isActing}
-              className={
-                actionTarget?.action !== "revalidate"
-                  ? "bg-red-600 hover:bg-red-700"
-                  : ""
-              }
+              className={actionTarget?.action !== "revalidate" ? "bg-red-600 hover:bg-red-700" : ""}
             >
               {isActing ? "Processing..." : "Confirm"}
             </AlertDialogAction>
