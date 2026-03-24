@@ -1,18 +1,17 @@
-import NextAuth from "next-auth";
-import { PrismaAdapter } from "@auth/prisma-adapter";
-import Credentials from "next-auth/providers/credentials";
-import { prisma } from "@/servies/db.service";
-import authConfig from "./auth.config";
+import { COOL_DOWN_SECONDS } from "@/constant/config";
+import { getClientIP } from "@/lib/get-ip";
+import { jwtLoginDecode } from "@/lib/JWTUtils";
+import { verifyPassword } from "@/lib/password-utils";
 import { hasPermission } from "@/lib/permissions";
+import { prisma } from "@/servies/db.service";
+import { RateLimitService } from "@/servies/ratelimit.service";
+import { PrismaAdapter } from "@auth/prisma-adapter";
 import { Role } from "@prisma/client";
 import type { User } from "next-auth";
-import { verifyPassword } from "@/lib/password-utils";
+import NextAuth, { AuthError } from "next-auth";
 import type { Adapter } from "next-auth/adapters";
-import { RateLimitService } from "@/servies/ratelimit.service";
-import { getClientIP } from "@/lib/get-ip";
-import { COOL_DOWN_SECONDS } from "@/constant/config";
-import { AuthError } from "next-auth";
-import { decodeToken } from "@/lib/hashidUtils";
+import Credentials from "next-auth/providers/credentials";
+import authConfig from "./auth.config";
 
 class AccessDeniedError extends AuthError {
   static type = "AccessDenied";
@@ -127,7 +126,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (!token) return null;
 
         console.log("QR Login attempt with token:", token);
-        const userId = decodeToken(token);
+        const userId = jwtLoginDecode(token);
         console.log("Decoded user ID from token:", userId);
         if (!userId) return null;
 

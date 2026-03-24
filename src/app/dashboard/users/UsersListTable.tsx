@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { useUsers, useUpdateUserRole, useDeleteUser, UserData } from "@/hooks/useUsers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,9 +31,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { QrCode, Search, Trash2 } from "lucide-react";
+import { QrCode, Search, Trash2, Loader2 } from "lucide-react";
 import { QrLoginModal } from "./QrLoginModal";
-import { encodeId } from "@/lib/hashidUtils";
+import { toast } from "sonner";
 
 const ROLES = [
   { value: "BLOCKED", label: "Blocked" },
@@ -42,9 +42,7 @@ const ROLES = [
   { value: "SUPER_ADMIN", label: "Super Admin" },
 ];
 
-function getRoleBadgeVariant(
-  role: string
-): "default" | "secondary" | "destructive" | "outline" {
+function getRoleBadgeVariant(role: string): "default" | "secondary" | "destructive" | "outline" {
   switch (role) {
     case "SUPER_ADMIN": return "default";
     case "ADMIN": return "secondary";
@@ -64,6 +62,7 @@ export function UsersList() {
     role: string;
     token: string;
   } | null>(null);
+  const [loadingQrId, setLoadingQrId] = useState<string | null>(null);
 
   const { data, isLoading } = useUsers({
     page: 1,
@@ -75,21 +74,30 @@ export function UsersList() {
   const updateRole = useUpdateUserRole();
   const deleteUser = useDeleteUser();
 
-  const handleRoleChange = (user: UserData, newRole: string) => {
+  const handleRoleChange = useCallback((user: UserData, newRole: string) => {
     updateRole.mutate({ userId: user.id, role: newRole });
-  };
+  }, [updateRole]);
 
-  const handleDelete = () => {
+  const handleDelete = useCallback(() => {
     if (!deleteTarget) return;
     deleteUser.mutate(deleteTarget.id, {
       onSuccess: () => setDeleteTarget(null),
     });
-  };
+  }, [deleteTarget, deleteUser]);
 
-  const handleShowQr = (user: UserData) => {
-    const token = encodeId(user.id);
-    setQrUser({ id: user.id, name: user.name, email: user.email, role: user.role, token });
-  };
+  const handleShowQr = useCallback(async (user: UserData) => {
+    setLoadingQrId(user.id);
+    try {
+      const res = await fetch(`/api/users/${user.id}/qr-token`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message ?? "Failed to generate token");
+      setQrUser({ id: user.id, name: user.name, email: user.email, role: user.role, token: json.data.token });
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed to generate QR token");
+    } finally {
+      setLoadingQrId(null);
+    }
+  }, []);
 
   const allUsers = data?.users ?? [];
   const filtered = search.trim()
@@ -130,7 +138,6 @@ export function UsersList() {
           </div>
         ) : (
           <>
-            {/* Desktop table */}
             <div className="hidden md:block rounded-md border">
               <Table>
                 <TableHeader>
@@ -147,33 +154,21 @@ export function UsersList() {
                   {filtered.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">
-                        {user.name || (
-                          <span className="italic text-muted-foreground">No name</span>
-                        )}
+                        {user.name || <span className="italic text-muted-foreground">No name</span>}
                       </TableCell>
                       <TableCell className="text-sm">{user.email}</TableCell>
                       <TableCell>
-                        <Badge variant={getRoleBadgeVariant(user.role)}>
-                          {user.role}
-                        </Badge>
+                        <Badge variant={getRoleBadgeVariant(user.role)}>{user.role}</Badge>
                       </TableCell>
                       <TableCell>
                         {user.emailVerified ? (
-                          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-                            Verified
-                          </Badge>
+                          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">Verified</Badge>
                         ) : (
-                          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
-                            Pending
-                          </Badge>
+                          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">Pending</Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {new Date(user.createdAt).toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                        {new Date(user.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-2">
@@ -187,9 +182,7 @@ export function UsersList() {
                             </SelectTrigger>
                             <SelectContent>
                               {ROLES.map((r) => (
-                                <SelectItem key={r.value} value={r.value} className="text-xs">
-                                  {r.label}
-                                </SelectItem>
+                                <SelectItem key={r.value} value={r.value} className="text-xs">{r.label}</SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
@@ -200,9 +193,12 @@ export function UsersList() {
                               size="icon"
                               className="h-8 w-8"
                               onClick={() => handleShowQr(user)}
+                              disabled={loadingQrId === user.id}
                               title="QR Login"
                             >
-                              <QrCode className="h-4 w-4" />
+                              {loadingQrId === user.id
+                                ? <Loader2 className="h-4 w-4 animate-spin" />
+                                : <QrCode className="h-4 w-4" />}
                             </Button>
                           )}
 
@@ -226,41 +222,28 @@ export function UsersList() {
               </div>
             </div>
 
-            {/* Mobile cards */}
             <div className="flex flex-col gap-3 md:hidden">
               {filtered.map((user) => (
                 <div key={user.id} className="rounded-lg border bg-card p-4 shadow-sm space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-medium text-sm truncate">
-                        {user.name || (
-                          <span className="italic text-muted-foreground">No name</span>
-                        )}
+                        {user.name || <span className="italic text-muted-foreground">No name</span>}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                     </div>
-                    <Badge variant={getRoleBadgeVariant(user.role)} className="text-xs shrink-0">
-                      {user.role}
-                    </Badge>
+                    <Badge variant={getRoleBadgeVariant(user.role)} className="text-xs shrink-0">{user.role}</Badge>
                   </div>
 
                   <div className="flex items-center gap-2">
                     {user.emailVerified ? (
-                      <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-xs">
-                        Verified
-                      </Badge>
+                      <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-xs">Verified</Badge>
                     ) : (
-                      <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200 text-xs">
-                        Pending
-                      </Badge>
+                      <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200 text-xs">Pending</Badge>
                     )}
                     <span className="text-xs text-muted-foreground">·</span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(user.createdAt).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
+                      {new Date(user.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                     </span>
                   </div>
 
@@ -275,9 +258,7 @@ export function UsersList() {
                       </SelectTrigger>
                       <SelectContent>
                         {ROLES.map((r) => (
-                          <SelectItem key={r.value} value={r.value} className="text-xs">
-                            {r.label}
-                          </SelectItem>
+                          <SelectItem key={r.value} value={r.value} className="text-xs">{r.label}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -288,8 +269,11 @@ export function UsersList() {
                         size="icon"
                         className="h-8 w-8 shrink-0"
                         onClick={() => handleShowQr(user)}
+                        disabled={loadingQrId === user.id}
                       >
-                        <QrCode className="h-4 w-4" />
+                        {loadingQrId === user.id
+                          ? <Loader2 className="h-4 w-4 animate-spin" />
+                          : <QrCode className="h-4 w-4" />}
                       </Button>
                     )}
 
@@ -318,9 +302,7 @@ export function UsersList() {
             <AlertDialogTitle>Delete User</AlertDialogTitle>
             <AlertDialogDescription>
               Permanently delete{" "}
-              <span className="font-semibold">
-                {deleteTarget?.name || deleteTarget?.email}
-              </span>
+              <span className="font-semibold">{deleteTarget?.name || deleteTarget?.email}</span>
               ? This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

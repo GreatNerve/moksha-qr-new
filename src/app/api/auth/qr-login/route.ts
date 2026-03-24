@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
-import { decodeToken } from "@/lib/hashidUtils";
+import { jwtLoginDecode } from "@/lib/JWTUtils";
 import { prisma } from "@/servies/db.service";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/admin/login?error=InvalidToken", request.url));
   }
 
-  const userId = decodeToken(token);
+  const userId = jwtLoginDecode(token);
 
   if (!userId) {
     return NextResponse.redirect(new URL("/admin/login?error=InvalidToken", request.url));
