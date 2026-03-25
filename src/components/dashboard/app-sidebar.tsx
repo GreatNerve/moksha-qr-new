@@ -16,6 +16,8 @@ import { hasPermission } from "@/lib/permissions";
 import { useMemo } from "react";
 import { NavMenu, NavMenuSkeleton } from "./nav-menu";
 import { NavUser } from "./nav-user";
+import { ApplicationName, isVipMode } from "@/constant/config";
+import { is } from "date-fns/locale";
 
 type TNavMainItem = {
   title: string;
@@ -27,30 +29,29 @@ type TNavMainItem = {
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { user, isLoading } = useUser();
 
-  const generalMenuItems: TNavMainItem[] = [
+  const generalMenuItems: TNavMainItem[] = useMemo(() => [
     {
       title: "Dashboard",
       url: "/dashboard",
       icon_name: "home",
     },
-  ];
+  ], []);
 
-  const qrMenuItems: TNavMainItem[] = [
+  const qrMenuItems: TNavMainItem[] = useMemo(() => [
     {
-      title: "QR Entries",
+      title: isVipMode ? "VIP QR Management" : "QR Management",
       url: "/dashboard/qr",
       icon_name: "qr-code",
     },
-  ];
+  ], []);
 
- 
-  const adminMenuItems: TNavMainItem[] = [
+  const adminMenuItems: TNavMainItem[] = useMemo(() => [
     {
       title: "Users",
       url: "/dashboard/users",
       icon_name: "user",
     },
-  ];
+  ], []);
 
   const memoUser = useMemo(() => user, [user]);
   const canViewUser = useMemo(
@@ -68,6 +69,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         >
           <Link href="/" className="flex items-center justify-center gap-2">
             <div className="flex aspect-square size-6 items-center justify-center ">
+              {!isVipMode && (
               <Image
                 src="/logo.png"
                 width={852}
@@ -75,9 +77,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 alt="Moksha Logo"
                 className="shadow-lg object-center transition-shadow duration-300 transform hover:scale-105"
               />
+              )}
+              { isVipMode && (
+              <Image
+                src="/vip-logo.png"
+                width={852}
+                height={403}
+                alt="Moksha VIP Logo"
+                className="shadow-lg object-center transition-shadow duration-300 transform hover:scale-105"
+              />
+              )}
             </div>
             <div className="flex-1 text-left text-sm leading-tight flex items-center gap-2">
-              <span className="truncate font-semibold">Moksha</span>
+              <span className="truncate font-semibold text-[16px]">{ApplicationName}</span>
             </div>
           </Link>
         </SidebarMenuButton>

@@ -60,6 +60,8 @@ import {
   useBulkInvalidateQr,
   useBulkRevalidateQr,
 } from "@/hooks/useQrEntries";
+import { isVipMode } from "@/constant/config";
+
 
 const STATUS_BADGE: Record<QrEntryStatus, { label: string; className: string }> = {
   PENDING: { label: "Pending", className: "bg-gray-50 text-gray-600 border-gray-200" },
@@ -237,6 +239,7 @@ export function QrTable({
       {selected.size > 0 && isSuperAdmin && (
         <div className="flex items-center gap-2 py-2 px-3 bg-blue-50 border border-blue-200 rounded-md flex-wrap">
           <span className="text-xs text-blue-700 font-medium">{selected.size} selected</span>
+          { isVipMode && (
           <Button
             size="sm"
             variant="outline"
@@ -247,6 +250,7 @@ export function QrTable({
             <Mail className="h-3.5 w-3.5 mr-1" />
             {sendSelfieMail.isPending ? "Sending..." : "Selfie Mail"}
           </Button>
+          )}
           <Button
             size="sm"
             onClick={handleSendQrMail}
@@ -320,7 +324,9 @@ export function QrTable({
                   <TableHead>Roll No</TableHead>
                   <TableHead>Dept</TableHead>
                   <TableHead>Status</TableHead>
+                  { isVipMode && (
                   <TableHead>Photo</TableHead>
+                    )}
                   <TableHead className="text-center w-14">
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -362,6 +368,7 @@ export function QrTable({
                       <TableCell>
                         <Badge variant="outline" className={s.className}>{s.label}</Badge>
                       </TableCell>
+                      {isVipMode && (
                       <TableCell>
                         {entry.photoDataUrl ? (
                           <button onClick={() => setPhotoEntry(entry)}>
@@ -375,6 +382,7 @@ export function QrTable({
                           <ImageIcon className="h-4 w-4 text-muted-foreground/40" />
                         )}
                       </TableCell>
+                      )}
                       <TableCell className="text-center">
                         <SentIcon sent={!!entry.selfieMailSentAt} sentAt={entry.selfieMailSentAt} label="Selfie mail" />
                       </TableCell>
@@ -465,16 +473,20 @@ export function QrTable({
 
                   <div className="flex items-center justify-between gap-2">
                     <Badge variant="outline" className={`text-xs ${s.className}`}>{s.label}</Badge>
+                    {isVipMode && (
+                  <>
                     {entry.photoDataUrl ? (
                       <button onClick={() => setPhotoEntry(entry)}>
                         <img
                           src={entry.photoDataUrl}
                           alt="selfie"
                           className="h-10 w-10 rounded-full object-cover border cursor-pointer hover:opacity-80"
-                        />
+                          />
                       </button>
                     ) : (
                       <ImageIcon className="h-5 w-5 text-muted-foreground/40" />
+                    )}
+                    </>
                     )}
                   </div>
 

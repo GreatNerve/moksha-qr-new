@@ -17,7 +17,7 @@ export function buildQrPassEmail(data: QrPassEmailData): { subject: string; html
   const dayLabel = format(data.validDate, "EEEE");
 
   return {
-    subject: `Moksha 2026 — Your Entry Pass · ${validDateStr}`,
+    subject: `Moksha 2026 — Your VIP Entry Pass · ${validDateStr}`,
     html: buildHtml({ ...data, validDateStr, dayLabel, theme }),
   };
 }
@@ -59,7 +59,7 @@ function buildHtml({
           <table cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
             <tr>
               <td style="background:${theme.accent};border-radius:2px;padding:6px 20px;">
-                <span style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:${theme.accentText};">Entry Pass</span>
+                <span style="font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:${theme.accentText};">&#9733; VIP Entry Pass</span>
               </td>
             </tr>
           </table>
@@ -72,9 +72,9 @@ function buildHtml({
       <tr>
         <td style="padding:28px 32px 20px;text-align:center;border-bottom:1px solid ${theme.rowBorder};">
           ${hasPhoto
-            ? `<img src="cid:selfie_photo" alt="${name}" width="120" height="120" style="display:block;margin:0 auto 14px;width:120px;height:120px;border-radius:20px;object-fit:cover;border:3px solid ${theme.accent};"/>`
-            : `<table cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 14px;"><tr><td width="90" height="90" style="width:90px;height:90px;border-radius:50%;background:${theme.headerBg};border:3px solid ${theme.accent};text-align:center;vertical-align:middle;font-size:32px;font-weight:700;color:${theme.accentText};line-height:90px;">${name.charAt(0).toUpperCase()}</td></tr></table>`
-          }
+      ? `<img src="cid:selfie_photo" alt="${name}" width="120" height="120" style="display:block;margin:0 auto 14px;width:120px;height:120px;border-radius:20px;object-fit:cover;border:3px solid ${theme.accent};"/>`
+      : `<table cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 14px;"><tr><td width="90" height="90" style="width:90px;height:90px;border-radius:50%;background:${theme.headerBg};border:3px solid ${theme.accent};text-align:center;vertical-align:middle;font-size:32px;font-weight:700;color:${theme.accentText};line-height:90px;">${name.charAt(0).toUpperCase()}</td></tr></table>`
+    }
           <p style="margin:0 0 4px;font-size:20px;font-weight:700;color:#1a1008;letter-spacing:-0.3px;">${name}</p>
           <p style="margin:0;font-size:12px;color:#7a6a58;">${email}</p>
         </td>

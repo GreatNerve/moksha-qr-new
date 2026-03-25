@@ -8,11 +8,13 @@ import { QrEntryStatus } from "@prisma/client";
 import { format, isSameDay, startOfDay, endOfDay } from "date-fns";
 import QRCode from "qrcode";
 import sharp from "sharp";
-import { buildQrPassEmail } from "@/emails/qr-pass.template";
 import { buildSelfieRequestEmail } from "@/emails/selfie-request.template";
 import { getThemeForDate, GOLD_LOGO_URL } from "@/emails/theme";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { isVipMode } from "@/constant/config";
+import { buildQrPassEmail } from "@/emails/vip-qr-pass.template";
+import { buildEntryEmail } from "@/emails/entry.template";
 
 const mail = MailService.getInstance();
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
@@ -24,7 +26,7 @@ let cachedLogoBuffer: Buffer | null = null;
 
 function getLogoBuffer(): Buffer {
   if (!cachedLogoBuffer) {
-    cachedLogoBuffer = readFileSync(join(process.cwd(), "public", "gold.png"));
+    cachedLogoBuffer = readFileSync(join(process.cwd(), "public", isVipMode ? "gold.png" : "logo.png"));
   }
   return cachedLogoBuffer;
 }
@@ -524,20 +526,36 @@ export async function sendQrMail(entryId: string) {
   const qrToken = createQrTokenFromEntryId(entry.id, entry.email, format(entry.validDate, "yyyy-MM-dd"));
   const qrImageBuffer = await buildQrImageBuffer(qrToken, entry.validDate);
 
-  const { subject, html } = buildQrPassEmail({
-    name: entry.name,
-    email: entry.email,
-    rollNo: entry.rollNo,
-    departmentName: entry.departmentName,
-    validDate: entry.validDate,
-    hasPhoto,
-  });
+  let subject: string, html: string;
+  if (isVipMode) {
+    const { subject: subjectMail, html: htmlMail } = buildQrPassEmail({
+      name: entry.name,
+      email: entry.email,
+      rollNo: entry.rollNo,
+      departmentName: entry.departmentName,
+      validDate: entry.validDate,
+      hasPhoto,
+    });
+    subject = subjectMail;
+    html = htmlMail;
+  } else {
+    const { subject: subjectMail, html: htmlMail } = buildEntryEmail({
+      name: entry.name,
+      email: entry.email,
+      rollNo: entry.rollNo,
+      departmentName: entry.departmentName,
+      validDate: entry.validDate,
+    });
+    subject = subjectMail;
+    html = htmlMail;
+  }
+
 
   const attachments: { filename: string; content: Buffer; contentType: string; cid: string }[] = [
     { filename: "qrcode.png", content: qrImageBuffer, contentType: "image/png", cid: "qr_code" },
   ];
 
-  if (photoBuffer) {
+  if (photoBuffer && isVipMode) {
     attachments.push({
       filename: `photo.${photoExt}`,
       content: photoBuffer,
@@ -574,20 +592,38 @@ export async function bulkSendQrMails(entryIds: string[], overrideSend = false) 
       const qrToken = createQrTokenFromEntryId(entry.id, entry.email, format(entry.validDate, "yyyy-MM-dd"));
       const qrImageBuffer = await buildQrImageBuffer(qrToken, entry.validDate);
 
-      const { subject, html } = buildQrPassEmail({
-        name: entry.name,
-        email: entry.email,
-        rollNo: entry.rollNo,
-        departmentName: entry.departmentName,
-        validDate: entry.validDate,
-        hasPhoto,
-      });
+      let subject: string, html: string;
+
+      if (isVipMode) {
+
+        const { subject: subjectMail, html: htmlMail } = buildQrPassEmail({
+          name: entry.name,
+          email: entry.email,
+          rollNo: entry.rollNo,
+          departmentName: entry.departmentName,
+          validDate: entry.validDate,
+          hasPhoto,
+        });
+        subject = subjectMail;
+        html = htmlMail;
+      } else {
+        const { subject: subjectMail, html: htmlMail } = buildEntryEmail({
+          name: entry.name,
+          email: entry.email,
+          rollNo: entry.rollNo,
+          departmentName: entry.departmentName,
+          validDate: entry.validDate,
+        });
+        subject = subjectMail;
+        html = htmlMail;
+      }
+
 
       const attachments: { filename: string; content: Buffer; contentType: string; cid: string }[] = [
         { filename: "qrcode.png", content: qrImageBuffer, contentType: "image/png", cid: "qr_code" },
       ];
 
-      if (photoBuffer) {
+      if (photoBuffer && isVipMode) {
         attachments.push({
           filename: `photo.${photoExt}`,
           content: photoBuffer,
@@ -596,7 +632,7 @@ export async function bulkSendQrMails(entryIds: string[], overrideSend = false) 
         });
       }
 
-      return { id: entry.id, to: entry.email, subject, html, attachments };
+      return { id: entry.id, to: entry.email, subject: subject, html: html, attachments };
     })
   );
 

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
 import { signOut } from "next-auth/react";
 import { useUser } from "@/hooks/useUser";
+import { isVipMode } from "@/constant/config";
 
 const EMBERS = Array.from({ length: 18 }, (_, i) => ({
   id: i,
@@ -61,7 +62,22 @@ export default function PublicHome() {
       ))}
 
       <div className="login-card-anim relative z-10 flex w-full flex-col items-center gap-0 px-4">
+        { !isVipMode && (
         <Image
+          src="/moksha-non-vip.png"
+          alt="Moksha 2026"
+          width={1469}
+          height={651}
+          className="w-[85vw] max-w-[480px] object-contain opacity-95"
+          style={{
+            filter:
+              "drop-shadow(0 0 40px rgba(103,80,51,0.6)) drop-shadow(0 4px 16px rgba(0,0,0,0.8))",
+          }}
+          priority
+        />
+        )}
+        { isVipMode && (
+         <Image
           src="/moksha_logo_hero.png"
           alt="Moksha 2026"
           width={1469}
@@ -73,6 +89,7 @@ export default function PublicHome() {
           }}
           priority
         />
+        )}
 
         <div className="mt-6 flex w-full max-w-[340px] items-center gap-3 sm:max-w-[380px]">
           <div

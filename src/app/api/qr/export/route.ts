@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/permissions";
 import { getExportDataForDate } from "@/servies/qr.service";
 import JSZip from "jszip";
 import Papa from "papaparse";
+import { isVipMode } from "@/constant/config";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
     }
 
     const zipBuffer = await zip.generateAsync({ type: "arraybuffer" });
-    const filename = `qr-entries-${dateStr}.zip`;
+    const filename = isVipMode ? `vip-entries-${dateStr}.zip` : `entries-${dateStr}.zip`;
 
     return new NextResponse(zipBuffer, {
       headers: {

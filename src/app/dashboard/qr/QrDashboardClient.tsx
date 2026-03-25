@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { format } from "date-fns";
+import { isVipMode } from "@/constant/config";
 
 interface QrDashboardClientProps {
   canCreate: boolean;
@@ -46,7 +47,6 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 function todayStr() {
   return format(new Date(), "yyyy-MM-dd");
 }
-
 
 export function QrDashboardClient({
   canCreate,
@@ -73,7 +73,7 @@ export function QrDashboardClient({
         page: key === "page" ? (value as number) : 1,
       }));
     },
-    []
+    [],
   );
 
   const { data, isLoading, isFetching } = useQrEntries(new Date(date), filters);
@@ -270,16 +270,20 @@ export function QrDashboardClient({
         <div className="flex items-center gap-2 flex-wrap">
           {isSuperAdmin && (
             <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleSendAllSelfieMail}
-                disabled={sendAllSelfieMails.isPending}
-                title="Send selfie mail to all who haven't received it"
-              >
-                <Mail className="h-4 w-4 mr-1" />
-                {sendAllSelfieMails.isPending ? "Sending..." : "Send All Selfie Mails"}
-              </Button>
+              {isVipMode && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSendAllSelfieMail}
+                  disabled={sendAllSelfieMails.isPending}
+                  title="Send selfie mail to all who haven't received it"
+                >
+                  <Mail className="h-4 w-4 mr-1" />
+                  {sendAllSelfieMails.isPending
+                    ? "Sending..."
+                    : "Send All Selfie Mails"}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"

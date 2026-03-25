@@ -40,7 +40,8 @@ export default async function DashboardLayout({
               <AutoBreadcrumb />
             </div>
           </header>
-          <main className="flex-1 overflow-y-auto p-4">{children}</main>
+          <main className="flex-1 overflow-y-auto p-4">
+            {children}</main>
         </SidebarInset>
       </SidebarProvider>
     </div>
