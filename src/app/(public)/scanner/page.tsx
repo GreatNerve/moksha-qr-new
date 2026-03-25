@@ -152,6 +152,9 @@ function ScannerContent() {
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+
   const [flash, setFlash] = useState<"green" | "red" | null>(null);
   const [drawerState, setDrawerState] = useState<DrawerState>(null);
   const [countdown, setCountdown] = useState(AUTO_CLOSE_SECONDS);
@@ -161,6 +164,48 @@ function ScannerContent() {
       router.replace(`/admin/login?error=SessionRequired&callbackUrl=/scanner`);
     }
   }, [status, router]);
+
+  const initAudio = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    if (audioCtxRef.current) return;
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    audioCtxRef.current = ctx;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.06;
+    gain.connect(ctx.destination);
+    gainRef.current = gain;
+    try {
+      await ctx.resume();
+    } catch {}
+  }, []);
+
+  const playTone = useCallback((freq: number, duration = 150, type: OscillatorType = "sine") => {
+    const ctx = audioCtxRef.current;
+    const gain = gainRef.current;
+    if (!ctx || !gain) return;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    osc.connect(gain);
+    osc.start();
+    osc.stop(ctx.currentTime + duration / 1000);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+      } catch {}
+    };
+  }, []);
+
+  const vibrate = useCallback((pattern: number | number[]) => {
+    if (typeof window === "undefined") return;
+    const v = (navigator as any)?.vibrate;
+    if (!v) return;
+    try {
+      v.call(navigator, pattern);
+    } catch {}
+  }, []);
 
   const triggerFlash = useCallback((color: "green" | "red") => {
     setFlash(color);
@@ -197,10 +242,21 @@ function ScannerContent() {
     onResult: (state) => {
       triggerFlash(state?.type === "success" ? "green" : "red");
       openDrawer(state);
+      initAudio();
+      if (state?.type === "success") {
+        playTone(1000, 120, "sine");
+        vibrate(120);
+      } else {
+        playTone(320, 220, "sawtooth");
+        vibrate([100, 40, 100]);
+      }
     },
     onError: () => {
       triggerFlash("red");
       openDrawer({ type: "invalid", reason: "Network error. Try again." });
+      initAudio();
+      playTone(200, 360, "sawtooth");
+      vibrate(300);
     },
     onSettled: () => {
       setTimeout(() => {
@@ -307,7 +363,12 @@ function ScannerContent() {
       >
         {!cameraActive ? (
           <button
-            onClick={start}
+            onClick={async () => {
+              start();
+              await initAudio();
+              playTone(600, 90, "sine");
+              vibrate(50);
+            }}
             className="w-full max-w-xs py-4 text-sm tracking-widest uppercase text-[#FDF8CD] border-none cursor-pointer"
             style={{
               background: "linear-gradient(135deg, #331C1D 0%, #675033 50%, #466269 100%)",
