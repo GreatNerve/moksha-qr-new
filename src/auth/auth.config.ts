@@ -40,7 +40,7 @@ export default {
   },
   session: {
     strategy: "jwt",
-    maxAge: 24 * 60 * 60,
+    maxAge: 6 * 60 * 60,
   },
   trustHost: true,
 } satisfies NextAuthConfig;

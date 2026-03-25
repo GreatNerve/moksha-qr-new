@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
+import { signOut } from "next-auth/react";
+import { useUser } from "@/hooks/useUser";
 
 const EMBERS = Array.from({ length: 18 }, (_, i) => ({
   id: i,
@@ -16,6 +18,8 @@ const EMBERS = Array.from({ length: 18 }, (_, i) => ({
 const QR_URL = "http://mokshansut.com/";
 
 export default function PublicHome() {
+  const { user } = useUser();
+
   return (
     <section
       className="font-rumble-brave relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden"
@@ -163,6 +167,42 @@ export default function PublicHome() {
                   mokshansut.com
                 </p>
               </div>
+              {user && (
+                <button
+                  type="submit"
+                  className="sign-btn"
+                  style={{
+                    position: "relative",
+                    marginTop: 32,
+                    width: "100%",
+                    overflow: "hidden",
+                    padding: "15px 0",
+                    fontSize: 13,
+                    letterSpacing: "0.3em",
+                    textTransform: "uppercase",
+                    color: "#fff",
+                    border: "none",
+                    transition: "all 0.2s",
+                    background:
+                      "linear-gradient(135deg, #331C1D 0%, #675033 50%, #466269 100%)",
+                    clipPath:
+                      "polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))",
+                  }}
+                  onClick={() => signOut({ callbackUrl: "/" })}
+                >
+                  <span
+                    className="shimmer"
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      pointerEvents: "none",
+                    }}
+                  />
+                  <span style={{ position: "relative", zIndex: 10 }}>
+                    Log Out
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
