@@ -1,35 +1,30 @@
-import Redis from "ioredis";
+import { Redis } from "@upstash/redis";
 
 let redis: Redis | undefined = undefined;
-
 export function getRedisInstance(): Redis {
   if (!redis) {
-    const url = process.env.REDIS_URL;
-    if (url) {
-      redis = new Redis(url);
-    } else {
-      redis = new Redis({
-        host: process.env.REDIS_HOST ?? "127.0.0.1",
-        port: parseInt(process.env.REDIS_PORT ?? "6379", 10),
-        password: process.env.REDIS_PASSWORD ?? undefined,
-        db: parseInt(process.env.REDIS_DB ?? "0", 10),
-      });
+    if (
+      !process.env.UPSTASH_REDIS_REST_URL ||
+      !process.env.UPSTASH_REDIS_REST_TOKEN
+    ) {
+      throw new Error(
+        "UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN environment variables are required"
+      );
     }
-
-    redis.on("error", (err) => {
-      console.error("[Redis] Connection error:", err);
+    redis = new Redis({
+      url: process.env.UPSTASH_REDIS_REST_URL,
+      token: process.env.UPSTASH_REDIS_REST_TOKEN,
     });
   }
-
   return redis;
 }
 
 /**
- * RedisService - A reusable Redis client service using ioredis.
+ * RedisService - A reusable Redis client service using Upstash.
  *
- * - Designed for Node.js environments (Next.js server-side, API routes).
- * - Uses environment variables: REDIS_URL (full URL) or REDIS_HOST / REDIS_PORT / REDIS_PASSWORD / REDIS_DB.
- * - Supports basic get/set/del/expire/incr operations.
+ * - Designed for edge environments (stateless, no Node-only APIs).
+ * - Uses environment variables for Redis URL and Token (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`).
+ * - Supports basic get/set/del/expire operations.
  */
 export class RedisService {
   static instance: RedisService;
@@ -49,16 +44,10 @@ export class RedisService {
   /**
    * Get a value from Redis by key.
    * @param key Redis key
-   * @returns The parsed value or null
+   * @returns The value or null
    */
   async get<T>(key: string): Promise<T | null> {
-    const raw = await getRedisInstance().get(key);
-    if (raw === null) return null;
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return raw as unknown as T;
-    }
+    return await getRedisInstance().get<T>(key);
   }
 
   /**
@@ -67,8 +56,7 @@ export class RedisService {
    * @param value Value to set
    */
   async set<T>(key: string, value: T): Promise<void> {
-    const serialized = typeof value === "string" ? value : JSON.stringify(value);
-    await getRedisInstance().set(key, serialized);
+    await getRedisInstance().set(key, value);
   }
 
   /**
@@ -90,10 +78,12 @@ export class RedisService {
 
   /**
    * Increments the value stored at the specified Redis key by 1.
-   * @param key Redis key
-   * @returns The incremented value as a number
+   * @param key - The Redis key whose value should be incremented.
+   * @returns A promise that resolves to the incremented value as a number.
    */
   async incr(key: string): Promise<number> {
-    return await getRedisInstance().incr(key);
+    // Upstash returns string, so we cast to number
+    const result = await getRedisInstance().incr(key);
+    return typeof result === "number" ? result : parseInt(result, 10);
   }
 }
