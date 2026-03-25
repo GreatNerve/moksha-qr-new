@@ -11,6 +11,7 @@ import { useScanQr } from "@/hooks/useScanQr";
 import { hasPermission } from "@/lib/permissions";
 import type { DrawerState } from "@/hooks/useQrScanner";
 import { ScanQrCode, ShieldCheck, Wifi, AlertTriangle, Loader2, ShieldX } from "lucide-react";
+import { isVipMode } from "@/constant/config";
 
 const AUTO_CLOSE_SECONDS = 7;
 
@@ -341,7 +342,7 @@ function ScannerContent() {
           priority
         />
         <p className="mt-1 text-[9px] tracking-[0.4em] uppercase text-[#FDF8CD]/30">
-          QR Scanner
+          {isVipMode ? "VIP QR SCANNER" : "ENTRY QR SCANNER"}
         </p>
       </div>
 
