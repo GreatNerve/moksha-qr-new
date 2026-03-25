@@ -3,7 +3,8 @@ import { auth } from "@/auth/auth";
 import { ApiResponse } from "@/lib/api-response";
 import { HTTP_CODES } from "@/lib/custom-error";
 import { tryCatchWrapper } from "@/lib/try-catch-wrapper";
-import { bulkSendQrMails } from "@/servies/qr.service";
+import { bulkSendVipQrMails, bulkSendEntryQrMails } from "@/servies/qr.service";
+import { isVipMode } from "@/constant/config";
 import { z } from "zod";
 
 const Schema = z.object({
@@ -23,7 +24,10 @@ async function handlePOST(req: NextRequest): Promise<ApiResponse<unknown>> {
   if (!parsed.success)
     return ApiResponse.error({ message: "Validation failed", statusCode: 400, code: HTTP_CODES.ZOD_VALIDATION_ERROR, error: parsed.error.issues });
 
-  const results = await bulkSendQrMails(parsed.data.entryIds, true);
+  const results = isVipMode
+    ? await bulkSendVipQrMails(parsed.data.entryIds, true)
+    : await bulkSendEntryQrMails(parsed.data.entryIds, true);
+
   const successful = results.filter((r) => r.success).length;
   const failed = results.filter((r) => !r.success).length;
 

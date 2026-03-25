@@ -4,11 +4,10 @@ import { ApiResponse } from "@/lib/api-response";
 import { HTTP_CODES } from "@/lib/custom-error";
 import { tryCatchWrapper } from "@/lib/try-catch-wrapper";
 import { prisma } from "@/servies/db.service";
-import { bulkSendQrMails } from "@/servies/qr.service";
+import { bulkSendVipQrMails, bulkSendEntryQrMails } from "@/servies/qr.service";
 import { QrEntryStatus } from "@prisma/client";
 import { startOfDay, endOfDay } from "date-fns";
 import { isVipMode } from "@/constant/config";
-
 
 async function handlePOST(req: NextRequest): Promise<ApiResponse<unknown>> {
   const session = await auth();
@@ -21,7 +20,8 @@ async function handlePOST(req: NextRequest): Promise<ApiResponse<unknown>> {
   const dateParam = req.nextUrl.searchParams.get("date");
   const date = dateParam ? new Date(dateParam) : new Date();
 
-  const validStatuses = isVipMode ? [QrEntryStatus.SELFIE_DONE]
+  const validStatuses = isVipMode
+    ? [QrEntryStatus.SELFIE_DONE]
     : [QrEntryStatus.SELFIE_DONE, QrEntryStatus.PENDING, QrEntryStatus.SELFIE_SENT];
 
   const entries = await prisma.qrEntry.findMany({
@@ -42,7 +42,12 @@ async function handlePOST(req: NextRequest): Promise<ApiResponse<unknown>> {
     });
   }
 
-  const results = await bulkSendQrMails(entries.map((e) => e.id), !isVipMode);
+  const ids = entries.map((e) => e.id);
+
+  const results = isVipMode
+    ? await bulkSendVipQrMails(ids, false)
+    : await bulkSendEntryQrMails(ids, false);
+
   const successful = results.filter((r) => r.success).length;
   const failed = results.filter((r) => !r.success).length;
 

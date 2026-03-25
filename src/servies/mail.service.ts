@@ -177,6 +177,8 @@ export class MailService {
     for (let i = 0; i < emails.length; i += BATCH_SIZE) {
       const batch = emails.slice(i, i + BATCH_SIZE);
 
+      console.log(`Sending batch ${Math.floor(i / BATCH_SIZE) + 1} with ${batch.length} emails...`);
+
       if (MOCK_MAIL) {
         batch.forEach((email, index) => {
           console.log("[MOCK MAIL] sendBatch", { to: email.to, subject: email.subject });
@@ -234,6 +236,8 @@ export class MailService {
 
     for (let i = 0; i < emails.length; i++) {
       const email = emails[i];
+
+      console.log(`Sending email ${i + 1}/${emails.length} to ${email.to} with subject "${email.subject}" and ${email.attachments?.length || 0} attachments...`);
 
       if (MOCK_MAIL) {
         console.log("[MOCK MAIL] sendBatchWithAttachments", { to: email.to, subject: email.subject, attachments: email.attachments?.map(a => a.filename) });
